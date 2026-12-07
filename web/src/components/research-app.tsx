@@ -2,7 +2,7 @@
 
 import { ThemeProvider } from "@openuidev/intelligent-ui-library";
 import { Renderer } from "@openuidev/react-lang";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { LAYOUT_GRID, LAYOUT_LABELS, LAYOUTS, type LayoutId } from "@/lib/layouts";
 import { library } from "@/lib/library";
@@ -77,9 +77,10 @@ function Skeleton({ layout, label }: { layout: LayoutChoice; label: string }) {
 }
 
 export default function ResearchApp() {
-  const [prompt, setPrompt] = useState(EXAMPLES[1].text);
+  const [prompt, setPrompt] = useState("");
   const [selected, setSelected] = useState<LayoutChoice[]>(["auto"]);
   const [multi, setMulti] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [running, setRunning] = useState(false);
   const [events, setEvents] = useState<ResearchEvent[]>([]);
   const [program, setProgram] = useState("");
@@ -91,7 +92,6 @@ export default function ResearchApp() {
 
   // One pick previews that preset; "auto" or several candidates preview the generic grid.
   const layout: LayoutChoice = selected.length === 1 ? selected[0] : "auto";
-  const layoutLabel = selected.map((id) => LAYOUT_LABELS[id]).join(" · ");
 
   const pickLayout = (id: LayoutChoice) => {
     if (!multi || id === "auto") return setSelected([id]);
@@ -169,9 +169,37 @@ export default function ResearchApp() {
   const cleaned = useMemo(() => cleanProgram(program), [program]);
   const streamingUi = running && cleaned.length > 0;
 
+  // Before the first search the page is just the search box (home); afterwards the result fills the body.
+  const started = running || events.length > 0 || !!cleaned || !!error;
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
+
   return (
-    <div className="app">
-      <aside className="side">
+    <div className={started ? "app results" : "app home"}>
+      <button
+        type="button"
+        className="menu-btn"
+        aria-label="메뉴"
+        aria-expanded={menuOpen}
+        onClick={() => setMenuOpen((v) => !v)}
+      >
+        <span />
+        <span />
+        <span />
+      </button>
+
+      <form
+        className="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (prompt.trim() && !running) void run(prompt.trim(), selected);
+        }}
+      >
         <div className="brand">
           <span className="brand-dot" />
           <div>
@@ -179,83 +207,101 @@ export default function ResearchApp() {
             <small>OpenUI × agy 생성형 대시보드</small>
           </div>
         </div>
-
-        <form
-          className="ask"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (prompt.trim() && !running) void run(prompt.trim(), selected);
-          }}
-        >
-          <label htmlFor="prompt">무엇을 보여드릴까요?</label>
-          <textarea
-            id="prompt"
+        <div className="search-box">
+          <input
+            type="search"
             value={prompt}
-            rows={4}
             onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && prompt.trim() && !running) void run(prompt.trim(), selected);
-            }}
+            placeholder="예: 테스트주식회사 월별 투입인원을 차트로 보여줘"
+            aria-label="검색어"
           />
+          {running ? (
+            <button type="button" className="btn ghost" onClick={stop}>
+              중단
+            </button>
+          ) : null}
+          <button type="submit" className="btn primary" disabled={running || !prompt.trim()}>
+            {running ? "조사 중…" : "검색"}
+          </button>
+        </div>
+      </form>
 
-          <div className="actions">
-            {running ? (
-              <button type="button" className="btn ghost" onClick={stop}>
-                중단
-              </button>
-            ) : null}
-            <button type="submit" className="btn primary" disabled={running || !prompt.trim()}>
-              {running ? "조사 중…" : "조사하고 화면 만들기"}
+      {started ? (
+        <main className="canvas">
+          <div className="canvas-bar">
+            <span className={running ? "pulse on" : "pulse"} />
+            <span className="canvas-status">
+              {status || (summary ? `완료 · ${summary.seconds}초 · 근거 페이지 ${summary.pages}개` : "대기 중")}
+            </span>
+            <button type="button" className="btn ghost sm" onClick={() => setShowCode((v) => !v)} disabled={!cleaned}>
+              {showCode ? "화면 보기" : "OpenUI Lang 보기"}
             </button>
           </div>
 
-          <details className="settings">
-            <summary>
-              설정{selected[0] !== "auto" ? <em>레이아웃: {layoutLabel}</em> : null}
-            </summary>
-            <div className="field-row">
-              <span className="field-label">레이아웃</span>
-              <label className="multi-toggle">
-                <input type="checkbox" checked={multi} onChange={(e) => toggleMulti(e.target.checked)} />
-                여러 개 선택
-              </label>
-            </div>
-            <div className="layouts" role={multi ? "group" : "radiogroup"} aria-label="레이아웃">
-              {(["auto", ...LAYOUTS] as LayoutChoice[]).map((id) => (
-                <button
-                  type="button"
-                  key={id}
-                  role={multi ? "checkbox" : "radio"}
-                  aria-checked={selected.includes(id)}
-                  className={selected.includes(id) ? "layout on" : "layout"}
-                  onClick={() => pickLayout(id)}
-                >
-                  <LayoutThumb layout={id} />
-                  <span>{LAYOUT_LABELS[id]}</span>
-                </button>
-              ))}
-            </div>
-            {multi ? <p className="hint">고른 후보 중에서 AI가 하나를 고릅니다. 자동을 고르면 제한 없이 AI가 판단합니다.</p> : null}
-          </details>
-        </form>
+          {error ? <div className="error">⚠ {error}</div> : null}
 
-        <div className="examples">
+          {showCode && cleaned ? (
+            <pre className="code">{cleaned}</pre>
+          ) : cleaned ? (
+            <div className="render">
+              <ThemeProvider mode="light">
+                <Renderer response={cleaned} library={library} isStreaming={streamingUi} />
+              </ThemeProvider>
+            </div>
+          ) : running ? (
+            <Skeleton layout={layout} label={status || "준비 중"} />
+          ) : null}
+        </main>
+      ) : null}
+
+      {menuOpen ? <div className="scrim" onClick={() => setMenuOpen(false)} /> : null}
+      <aside className={menuOpen ? "drawer open" : "drawer"} inert={!menuOpen}>
+        <section>
+          <div className="field-row">
+            <span className="field-label">레이아웃 설정</span>
+            <label className="multi-toggle">
+              <input type="checkbox" checked={multi} onChange={(e) => toggleMulti(e.target.checked)} />
+              여러 개 선택
+            </label>
+          </div>
+          <div className="layouts" role={multi ? "group" : "radiogroup"} aria-label="레이아웃">
+            {(["auto", ...LAYOUTS] as LayoutChoice[]).map((id) => (
+              <button
+                type="button"
+                key={id}
+                role={multi ? "checkbox" : "radio"}
+                aria-checked={selected.includes(id)}
+                className={selected.includes(id) ? "layout on" : "layout"}
+                onClick={() => pickLayout(id)}
+              >
+                <LayoutThumb layout={id} />
+                <span>{LAYOUT_LABELS[id]}</span>
+              </button>
+            ))}
+          </div>
+          {multi ? <p className="hint">고른 후보 중에서 AI가 하나를 고릅니다. 자동을 고르면 제한 없이 AI가 판단합니다.</p> : null}
+        </section>
+
+        <section className="examples">
           <span className="field-label">예시 요청</span>
           {EXAMPLES.map((ex) => (
             <button
               key={ex.text}
               type="button"
               disabled={running}
-              onClick={() => setPrompt(ex.text)}
+              onClick={() => {
+                setPrompt(ex.text);
+                setMenuOpen(false);
+              }}
             >
               {ex.text}
             </button>
           ))}
-        </div>
+        </section>
 
-        <div className="trace">
+        <section className="trace">
           <span className="field-label">조사 과정</span>
-          {events.length === 0 && !running ? <p className="muted">요청하면 agy가 Confluence를 검색하고 읽은 과정이 여기에 남습니다.</p> : null}
+          {events.length === 0 && !running ? <p className="muted">검색하면 agy가 Confluence를 검색하고 읽은 과정이 여기에 남습니다.</p> : null}
           <ol>
             {events.map((ev, i) => {
               if (ev.type === "status") return <li key={i} className="t-status">{ev.text}</li>;
@@ -286,43 +332,8 @@ export default function ResearchApp() {
               return null;
             })}
           </ol>
-        </div>
+        </section>
       </aside>
-
-      <main className="canvas">
-        <div className="canvas-bar">
-          <span className={running ? "pulse on" : "pulse"} />
-          <span className="canvas-status">
-            {status || (summary ? `완료 · ${summary.seconds}초 · 근거 페이지 ${summary.pages}개` : "대기 중")}
-          </span>
-          <button type="button" className="btn ghost sm" onClick={() => setShowCode((v) => !v)} disabled={!cleaned}>
-            {showCode ? "화면 보기" : "OpenUI Lang 보기"}
-          </button>
-        </div>
-
-        {error ? <div className="error">⚠ {error}</div> : null}
-
-        {showCode && cleaned ? (
-          <pre className="code">{cleaned}</pre>
-        ) : cleaned ? (
-          <div className="render">
-            <ThemeProvider mode="light">
-              <Renderer response={cleaned} library={library} isStreaming={streamingUi} />
-            </ThemeProvider>
-          </div>
-        ) : running ? (
-          <Skeleton layout={layout} label={status || "준비 중"} />
-        ) : (
-          <div className="empty">
-            <Skeleton layout={layout} label={layoutLabel} />
-            <p>
-              왼쪽에 요청을 입력하면, agy가 Confluence에서 자료를 찾아 읽고 OpenUI로 화면을 그립니다.
-              <br />
-              화면 틀이 위처럼 미리 잡히고, 차트 아래에 상세 내역과 근거 문서가 붙습니다.
-            </p>
-          </div>
-        )}
-      </main>
     </div>
   );
 }
