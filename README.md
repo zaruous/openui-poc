@@ -48,6 +48,8 @@ Confluence에 흩어진 프로젝트 문서를 **LLM이 직접 조사**하고, �
 |---|---|
 | ![cards](docs/screenshots/05-cards-viewport.png) | ![confluence](docs/screenshots/06-confluence-mock-page.png) |
 
+소개 문서: [docs/introduction.md](docs/introduction.md) · 기능 테스트 캡처: [docs/feature-test.md](docs/feature-test.md)
+
 전체 페이지 캡처(상세 내역과 근거 포함): [공수/투입인원](docs/screenshots/02-effort-full.png) · [인포그래픽](docs/screenshots/03-infographic-full.png) · [2열 2행](docs/screenshots/04-grid2x2-full.png) · [카드형](docs/screenshots/05-cards-full.png) · [조사 과정](docs/screenshots/07-research-trace.png)
 
 ## 실행
@@ -98,6 +100,8 @@ web/                     Next.js 앱
   src/server/agy-client.cjs  agy print 모드 NDJSON 래퍼 (coworks에서 가져옴)
   src/app/api/research/  스트리밍 API
   src/components/research-app.tsx  화면
+docs/introduction.md     소개(목적·주요 기능·미리보기)
+docs/feature-test.md     기능 테스트 캡처
 docs/screenshots/        테스트 캡처
 ```
 
