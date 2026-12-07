@@ -19,11 +19,11 @@ type ResearchEvent =
   | { type: "done"; seconds: number; rounds: number; pages: number }
   | { type: "error"; message: string };
 
-const EXAMPLES: { text: string; layout: LayoutChoice }[] = [
-  { text: "테스트주식회사 사이트에서 WBS 계획상 계획대비 구현한 결과를 인포그래픽으로 보여줘", layout: "auto" },
-  { text: "테스트주식회사 계획대비 공수 진행현황, 월별 투입인원을 차트로 보여줘", layout: "1col-2row" },
-  { text: "테스트주식회사 모듈별 기능 구현율과 테스트율, 지연 작업, 이슈를 한 화면에서 비교해줘", layout: "2col-2row" },
-  { text: "테스트주식회사 프로젝트의 일정 지연 원인과 이슈/리스크를 카드형으로 정리해줘", layout: "cards" },
+const EXAMPLES: { text: string }[] = [
+  { text: "테스트주식회사 사이트에서 WBS 계획상 계획대비 구현한 결과를 인포그래픽으로 보여줘" },
+  { text: "테스트주식회사 계획대비 공수 진행현황, 월별 투입인원을 차트로 보여줘" },
+  { text: "테스트주식회사 모듈별 기능 구현율과 테스트율, 지연 작업, 이슈를 한 화면에서 비교해줘" },
+  { text: "테스트주식회사 프로젝트의 일정 지연 원인과 이슈/리스크를 카드형으로 정리해줘" },
 ];
 
 /** Strips code fences or chatter the model may wrap around the program. */
@@ -198,30 +198,6 @@ export default function ResearchApp() {
             }}
           />
 
-          <div className="field-row">
-            <span className="field-label">레이아웃</span>
-            <label className="multi-toggle">
-              <input type="checkbox" checked={multi} onChange={(e) => toggleMulti(e.target.checked)} />
-              여러 개 선택
-            </label>
-          </div>
-          <div className="layouts" role={multi ? "group" : "radiogroup"} aria-label="레이아웃">
-            {(["auto", ...LAYOUTS] as LayoutChoice[]).map((id) => (
-              <button
-                type="button"
-                key={id}
-                role={multi ? "checkbox" : "radio"}
-                aria-checked={selected.includes(id)}
-                className={selected.includes(id) ? "layout on" : "layout"}
-                onClick={() => pickLayout(id)}
-              >
-                <LayoutThumb layout={id} />
-                <span>{LAYOUT_LABELS[id]}</span>
-              </button>
-            ))}
-          </div>
-          {multi ? <p className="hint">고른 후보 중에서 AI가 하나를 고릅니다. 자동을 고르면 제한 없이 AI가 판단합니다.</p> : null}
-
           <div className="actions">
             {running ? (
               <button type="button" className="btn ghost" onClick={stop}>
@@ -232,6 +208,35 @@ export default function ResearchApp() {
               {running ? "조사 중…" : "조사하고 화면 만들기"}
             </button>
           </div>
+
+          <details className="settings">
+            <summary>
+              설정{selected[0] !== "auto" ? <em>레이아웃: {layoutLabel}</em> : null}
+            </summary>
+            <div className="field-row">
+              <span className="field-label">레이아웃</span>
+              <label className="multi-toggle">
+                <input type="checkbox" checked={multi} onChange={(e) => toggleMulti(e.target.checked)} />
+                여러 개 선택
+              </label>
+            </div>
+            <div className="layouts" role={multi ? "group" : "radiogroup"} aria-label="레이아웃">
+              {(["auto", ...LAYOUTS] as LayoutChoice[]).map((id) => (
+                <button
+                  type="button"
+                  key={id}
+                  role={multi ? "checkbox" : "radio"}
+                  aria-checked={selected.includes(id)}
+                  className={selected.includes(id) ? "layout on" : "layout"}
+                  onClick={() => pickLayout(id)}
+                >
+                  <LayoutThumb layout={id} />
+                  <span>{LAYOUT_LABELS[id]}</span>
+                </button>
+              ))}
+            </div>
+            {multi ? <p className="hint">고른 후보 중에서 AI가 하나를 고릅니다. 자동을 고르면 제한 없이 AI가 판단합니다.</p> : null}
+          </details>
         </form>
 
         <div className="examples">
@@ -241,13 +246,9 @@ export default function ResearchApp() {
               key={ex.text}
               type="button"
               disabled={running}
-              onClick={() => {
-                setPrompt(ex.text);
-                setSelected([ex.layout]);
-              }}
+              onClick={() => setPrompt(ex.text)}
             >
               {ex.text}
-              <em>{LAYOUT_LABELS[ex.layout]}</em>
             </button>
           ))}
         </div>
@@ -315,9 +316,9 @@ export default function ResearchApp() {
           <div className="empty">
             <Skeleton layout={layout} label={layoutLabel} />
             <p>
-              왼쪽에서 요청과 레이아웃을 고르면, agy가 Confluence에서 자료를 찾아 읽고 OpenUI로 화면을 그립니다.
+              왼쪽에 요청을 입력하면, agy가 Confluence에서 자료를 찾아 읽고 OpenUI로 화면을 그립니다.
               <br />
-              선택한 레이아웃이 위처럼 미리 잡히고, 차트 아래에 상세 내역과 근거 문서가 붙습니다.
+              화면 틀이 위처럼 미리 잡히고, 차트 아래에 상세 내역과 근거 문서가 붙습니다.
             </p>
           </div>
         )}
