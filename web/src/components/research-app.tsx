@@ -78,7 +78,8 @@ function Skeleton({ layout, label }: { layout: LayoutChoice; label: string }) {
 
 export default function ResearchApp() {
   const [prompt, setPrompt] = useState(EXAMPLES[1].text);
-  const [layout, setLayout] = useState<LayoutChoice>("1col-2row");
+  const [selected, setSelected] = useState<LayoutChoice[]>(["auto"]);
+  const [multi, setMulti] = useState(false);
   const [running, setRunning] = useState(false);
   const [events, setEvents] = useState<ResearchEvent[]>([]);
   const [program, setProgram] = useState("");
@@ -88,8 +89,24 @@ export default function ResearchApp() {
   const [showCode, setShowCode] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
+  // One pick previews that preset; "auto" or several candidates preview the generic grid.
+  const layout: LayoutChoice = selected.length === 1 ? selected[0] : "auto";
+  const layoutLabel = selected.map((id) => LAYOUT_LABELS[id]).join(" · ");
+
+  const pickLayout = (id: LayoutChoice) => {
+    if (!multi || id === "auto") return setSelected([id]);
+    const rest = selected.filter((x) => x !== "auto" && x !== id);
+    const next = selected.includes(id) ? rest : [...rest, id];
+    setSelected(next.length ? next : ["auto"]);
+  };
+
+  const toggleMulti = (on: boolean) => {
+    setMulti(on);
+    if (!on) setSelected((list) => list.slice(0, 1));
+  };
+
   const run = useCallback(
-    async (text: string, chosen: LayoutChoice) => {
+    async (text: string, chosen: LayoutChoice[]) => {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -167,7 +184,7 @@ export default function ResearchApp() {
           className="ask"
           onSubmit={(e) => {
             e.preventDefault();
-            if (prompt.trim() && !running) void run(prompt.trim(), layout);
+            if (prompt.trim() && !running) void run(prompt.trim(), selected);
           }}
         >
           <label htmlFor="prompt">무엇을 보여드릴까요?</label>
@@ -177,26 +194,33 @@ export default function ResearchApp() {
             rows={4}
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && prompt.trim() && !running) void run(prompt.trim(), layout);
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && prompt.trim() && !running) void run(prompt.trim(), selected);
             }}
           />
 
-          <span className="field-label">레이아웃</span>
-          <div className="layouts" role="radiogroup" aria-label="레이아웃">
+          <div className="field-row">
+            <span className="field-label">레이아웃</span>
+            <label className="multi-toggle">
+              <input type="checkbox" checked={multi} onChange={(e) => toggleMulti(e.target.checked)} />
+              여러 개 선택
+            </label>
+          </div>
+          <div className="layouts" role={multi ? "group" : "radiogroup"} aria-label="레이아웃">
             {(["auto", ...LAYOUTS] as LayoutChoice[]).map((id) => (
               <button
                 type="button"
                 key={id}
-                role="radio"
-                aria-checked={layout === id}
-                className={layout === id ? "layout on" : "layout"}
-                onClick={() => setLayout(id)}
+                role={multi ? "checkbox" : "radio"}
+                aria-checked={selected.includes(id)}
+                className={selected.includes(id) ? "layout on" : "layout"}
+                onClick={() => pickLayout(id)}
               >
                 <LayoutThumb layout={id} />
                 <span>{LAYOUT_LABELS[id]}</span>
               </button>
             ))}
           </div>
+          {multi ? <p className="hint">고른 후보 중에서 AI가 하나를 고릅니다. 자동을 고르면 제한 없이 AI가 판단합니다.</p> : null}
 
           <div className="actions">
             {running ? (
@@ -219,7 +243,7 @@ export default function ResearchApp() {
               disabled={running}
               onClick={() => {
                 setPrompt(ex.text);
-                setLayout(ex.layout);
+                setSelected([ex.layout]);
               }}
             >
               {ex.text}
@@ -289,7 +313,7 @@ export default function ResearchApp() {
           <Skeleton layout={layout} label={status || "준비 중"} />
         ) : (
           <div className="empty">
-            <Skeleton layout={layout} label={LAYOUT_LABELS[layout]} />
+            <Skeleton layout={layout} label={layoutLabel} />
             <p>
               왼쪽에서 요청과 레이아웃을 고르면, agy가 Confluence에서 자료를 찾아 읽고 OpenUI로 화면을 그립니다.
               <br />

@@ -21,3 +21,13 @@ export const LAYOUT_GRID: Record<LayoutId, { cols: string; cells: number }> = {
   "3col-1row": { cols: "repeat(3, minmax(0, 1fr))", cells: 3 },
   cards: { cols: "repeat(auto-fill, minmax(340px, 1fr))", cells: 6 },
 };
+
+/**
+ * Request value → preset ids the AI may use. Accepts one id or a list; empty (or any "auto") means the AI decides freely.
+ * Unknown ids are dropped.
+ */
+export function normalizeLayouts(input: unknown): LayoutId[] {
+  const list = Array.isArray(input) ? input : [input];
+  if (list.includes("auto")) return [];
+  return LAYOUTS.filter((id) => list.includes(id));
+}

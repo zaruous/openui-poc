@@ -14,6 +14,7 @@ import { createParser, generateSystemPrompt, type LibraryJSONSchema, type System
 
 import { acquireSession, type AgySessionLike } from "./agy";
 import { getPage, listSpaces, search, type PageDoc } from "./confluence";
+import type { LayoutId } from "@/lib/layouts";
 
 const MAX_ROUNDS = Number(process.env.RESEARCH_MAX_ROUNDS) || 5;
 const MAX_ACTIONS = 6;
@@ -31,7 +32,8 @@ export type ResearchEvent =
 
 export interface ResearchRequest {
   prompt: string;
-  layout: string;
+  /** Presets the AI may pick from; empty = AI decides freely. */
+  layouts: LayoutId[];
 }
 
 // The generated spec carries the library and its prompt options; generateSystemPrompt takes them separately.
@@ -76,11 +78,13 @@ ${spaces.map((s) => `- ${s.key}: ${s.name} — ${s.description}`).join("\n")}
 ${prompt}`;
 }
 
-function renderBrief(prompt: string, layout: string): string {
+function renderBrief(prompt: string, layouts: LayoutId[]): string {
   const layoutLine =
-    layout === "auto"
+    layouts.length === 0
       ? 'layout: "auto" — 요청에 필요한 시각화 개수와 성격에 맞춰 Dashboard의 layout을 직접 고른다 (예: 추이 1개+비교 1개는 "1col-2row" 또는 "2col-1row", 관점 4개는 "2col-2row", 요약 지표 위주는 "cards").'
-      : `layout: "${layout}" — 사용자가 이 레이아웃을 골랐다. Dashboard의 layout에 그대로 쓰고 칸 수에 맞게 Panel을 채운다.`;
+      : layouts.length === 1
+        ? `layout: "${layouts[0]}" — 사용자가 이 레이아웃을 골랐다. Dashboard의 layout에 그대로 쓰고 칸 수에 맞게 Panel을 채운다.`
+        : `layout 후보: ${layouts.map((id) => `"${id}"`).join(", ")} — 사용자가 이 후보만 허용했다. 요청에 가장 맞는 하나를 골라 Dashboard의 layout에 쓰고 칸 수에 맞게 Panel을 채운다. 후보에 없는 layout은 쓰지 않는다.`;
   return `자료조사를 마쳤다. 이제 위에서 읽은 Confluence 페이지의 수치만 사용해서 화면을 만든다.
 
 ${layoutLine}
@@ -210,7 +214,7 @@ export async function* runResearch(req: ResearchRequest, signal: AbortSignal): A
     let finished = false;
     let program = "";
     const renderTurn = session
-      .send(renderBrief(req.prompt, req.layout), {
+      .send(renderBrief(req.prompt, req.layouts), {
         onDelta: (delta) => {
           queue.push(delta);
           wake?.();
