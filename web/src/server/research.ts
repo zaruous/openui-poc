@@ -1,0 +1,259 @@
+/**
+ * The research-then-render pipeline.
+ *
+ *  1. Research: agy is told what the Confluence API can do and answers each turn with a JSON
+ *     block of actions (search with CQL, read a page, or done). The server runs them against
+ *     Confluence and sends the results back as the next turn. Up to MAX_ROUNDS rounds.
+ *  2. Render: agy gets the OpenUI system prompt for the dashboard library and the chosen layout,
+ *     and writes OpenUI Lang. Its deltas stream straight to the browser, which renders them.
+ *  3. Check: the program is parsed against the library; if it has errors, agy gets them once
+ *     and rewrites the program.
+ */
+import librarySpec from "@/generated/spec.json";
+import { createParser, generateSystemPrompt, type LibraryJSONSchema, type SystemPromptOptions } from "@openuidev/lang-core";
+
+import { acquireSession, type AgySessionLike } from "./agy";
+import { getPage, listSpaces, search, type PageDoc } from "./confluence";
+
+const MAX_ROUNDS = Number(process.env.RESEARCH_MAX_ROUNDS) || 5;
+const MAX_ACTIONS = 6;
+const PAGE_CHARS = 14000;
+
+export type ResearchEvent =
+  | { type: "status"; phase: "boot" | "research" | "render" | "repair"; text: string }
+  | { type: "thought"; round: number; text: string }
+  | { type: "search"; round: number; cql: string; total: number; hits: { id: string; title: string; space: string; url: string }[] }
+  | { type: "page"; round: number; id: string; title: string; space: string; url: string; updated: string }
+  | { type: "ui"; delta: string }
+  | { type: "ui-reset" }
+  | { type: "done"; seconds: number; rounds: number; pages: number }
+  | { type: "error"; message: string };
+
+export interface ResearchRequest {
+  prompt: string;
+  layout: string;
+}
+
+// The generated spec carries the library and its prompt options; generateSystemPrompt takes them separately.
+const { promptOptions, ...library } = librarySpec as unknown as {
+  promptOptions: SystemPromptOptions;
+  schema: LibraryJSONSchema;
+  root: string;
+  components: Record<string, { signature: string; description?: string }>;
+};
+
+const SYSTEM_PROMPT = generateSystemPrompt({ library, promptOptions });
+
+type Action =
+  | { action: "search"; cql: string; limit?: number }
+  | { action: "get_page"; id: string }
+  | { action: "done"; summary?: string };
+
+function researchBrief(prompt: string, spaces: { key: string; name: string; description: string }[]): string {
+  return `너는 사내 Confluence 자료조사 담당이다. 사용자의 요청에 답할 화면을 만들기 전에, 필요한 수치와 근거를 Confluence에서 찾는다.
+
+중요: 너 자신의 도구(파일 보기, 명령 실행, 웹 검색, 브라우저)는 절대 쓰지 마라. Confluence에는 아래 프로토콜로만 접근한다. 서버가 액션을 실행하고 결과를 다음 메시지로 돌려준다.
+
+## 사용할 수 있는 액션
+- 검색: {"action":"search","cql":"<CQL>","limit":10}
+  CQL 예: space = TEST AND text ~ "투입인력"  /  title ~ "WBS" AND space = TEST  /  label = "월간보고"
+  text ~ 의 단어는 공백으로 구분된 키워드이며, 모든 절을 AND로 묶으면 각 절이 하나 이상 일치해야 한다. 짧은 핵심 키워드를 쓴다.
+- 페이지 읽기: {"action":"get_page","id":"<숫자 페이지 id>"}  (검색 결과의 id)
+- 조사 끝: {"action":"done","summary":"찾은 자료와 핵심 수치 요약"}
+
+## 공간
+${spaces.map((s) => `- ${s.key}: ${s.name} — ${s.description}`).join("\n")}
+
+## 응답 형식 (매 턴 반드시 이 형식 하나만)
+\`\`\`json
+{"thought":"이번 턴에 무엇을 왜 하는지 한 문장","actions":[ ...액션 최대 ${MAX_ACTIONS}개... ]}
+\`\`\`
+- 한 턴에 검색과 페이지 읽기를 여러 개 함께 보내도 된다.
+- 요청한 화면에 필요한 페이지(계획서, 최신 보고서, 현황 표)를 실제로 읽어서 수치를 확인한 뒤 done 을 보낸다. 검색 결과 요약만 보고 끝내지 마라.
+- 최대 ${MAX_ROUNDS}턴 안에 done 을 보내야 한다.
+
+## 사용자 요청
+${prompt}`;
+}
+
+function renderBrief(prompt: string, layout: string): string {
+  const layoutLine =
+    layout === "auto"
+      ? 'layout: "auto" — 요청에 필요한 시각화 개수와 성격에 맞춰 Dashboard의 layout을 직접 고른다 (예: 추이 1개+비교 1개는 "1col-2row" 또는 "2col-1row", 관점 4개는 "2col-2row", 요약 지표 위주는 "cards").'
+      : `layout: "${layout}" — 사용자가 이 레이아웃을 골랐다. Dashboard의 layout에 그대로 쓰고 칸 수에 맞게 Panel을 채운다.`;
+  return `자료조사를 마쳤다. 이제 위에서 읽은 Confluence 페이지의 수치만 사용해서 화면을 만든다.
+
+${layoutLine}
+
+아래는 화면을 그리는 컴포넌트 라이브러리와 OpenUI Lang 작성 규칙이다. 이 규칙을 그대로 따른다.
+
+<openui-system-prompt>
+${SYSTEM_PROMPT}
+</openui-system-prompt>
+
+## 사용자 요청
+${prompt}
+
+## 출력
+OpenUI Lang 문장만 출력한다. 설명, 마크다운, 코드펜스 없이 첫 줄은 \`root = Dashboard(\` 로 시작한다. 화면의 모든 글은 한국어로 쓴다.
+상세 내역(details)에는 차트의 원본 행을 표로 넣고, evidence에는 사용한 모든 페이지를 pageId, 정확한 제목, 수치가 들어간 짧은 인용과 함께 넣는다.`;
+}
+
+function parseActions(reply: string): { thought: string; actions: Action[] } | null {
+  const fenced = reply.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const raw = fenced ? fenced[1] : reply.slice(reply.indexOf("{"), reply.lastIndexOf("}") + 1);
+  try {
+    const data = JSON.parse(raw) as { thought?: string; actions?: unknown };
+    const list = Array.isArray(data.actions) ? data.actions : [data];
+    const actions = list
+      .filter((a): a is Action => !!a && typeof a === "object" && typeof (a as Action).action === "string")
+      .slice(0, MAX_ACTIONS);
+    return { thought: String(data.thought ?? ""), actions };
+  } catch {
+    return null;
+  }
+}
+
+function formatPage(page: PageDoc): string {
+  const text = page.text.length > PAGE_CHARS ? `${page.text.slice(0, PAGE_CHARS)}\n…(이하 생략)` : page.text;
+  return `### [get_page ${page.id}] ${page.title}\n공간 ${page.space} · 작성 ${page.author} · 수정 ${page.updated} · 라벨 ${page.labels.join(", ")}\n${text}`;
+}
+
+/** Strips code fences or prose the model may wrap around the program. */
+export function cleanProgram(text: string): string {
+  let out = text.replace(/^\s*```[a-zA-Z-]*\s*\n?/, "");
+  out = out.replace(/\n?```\s*$/, "");
+  const at = out.indexOf("root =");
+  return at > 0 ? out.slice(at) : out;
+}
+
+function checkProgram(program: string): string[] {
+  try {
+    const parser = createParser(library.schema, library.root);
+    const result = parser.parse(program);
+    const errors = result.meta.errors.map((e) => e.message || JSON.stringify(e));
+    if (!result.root) errors.unshift("root = Dashboard(...) 문장이 없거나 해석되지 않았다.");
+    for (const name of result.meta.unresolved) errors.push(`정의되지 않은 참조: ${name}`);
+    return errors.slice(0, 12);
+  } catch (error) {
+    return [`parser failed: ${error instanceof Error ? error.message : String(error)}`];
+  }
+}
+
+export async function* runResearch(req: ResearchRequest, signal: AbortSignal): AsyncGenerator<ResearchEvent> {
+  const started = Date.now();
+  let session: AgySessionLike | null = null;
+  const onAbort = () => session?.kill();
+  signal.addEventListener("abort", onAbort);
+
+  try {
+    yield { type: "status", phase: "boot", text: "agy 세션 준비 중" };
+    const [spaces, s] = await Promise.all([listSpaces(signal), acquireSession()]);
+    session = s;
+
+    // ── 1. research ──
+    let message = researchBrief(req.prompt, spaces);
+    let rounds = 0;
+    const pagesRead = new Map<string, PageDoc>();
+    for (; rounds < MAX_ROUNDS; rounds++) {
+      yield { type: "status", phase: "research", text: `자료조사 ${rounds + 1}턴: agy가 다음 조사를 정하는 중` };
+      const turn = await session.send(message);
+      if (!turn.ok) throw new Error(`agy 오류: ${turn.error || turn.status}`);
+      const parsed = parseActions(turn.reply);
+      if (!parsed || parsed.actions.length === 0) {
+        message = '형식이 맞지 않는다. ```json {"thought":"...","actions":[...]} ``` 하나만 답하라.';
+        continue;
+      }
+      if (parsed.thought) yield { type: "thought", round: rounds + 1, text: parsed.thought };
+
+      if (parsed.actions.some((a) => a.action === "done")) {
+        rounds++;
+        break;
+      }
+
+      const results: string[] = [];
+      for (const action of parsed.actions) {
+        if (signal.aborted) return;
+        try {
+          if (action.action === "search") {
+            const { total, hits } = await search(action.cql, action.limit ?? 10, signal);
+            yield { type: "search", round: rounds + 1, cql: action.cql, total, hits: hits.map(({ id, title, space, url }) => ({ id, title, space, url })) };
+            results.push(
+              `### [search] ${action.cql}\n총 ${total}건${hits.length ? "" : " — 결과 없음. 키워드를 줄이거나 바꿔 보라."}\n` +
+                hits.map((h) => `- id ${h.id} | ${h.space} | ${h.title} | 수정 ${h.lastModified}\n  ${h.excerpt}`).join("\n"),
+            );
+          } else if (action.action === "get_page") {
+            const id = String(action.id);
+            const page = pagesRead.get(id) ?? (await getPage(id, signal));
+            if (!pagesRead.has(id)) {
+              pagesRead.set(id, page);
+              yield { type: "page", round: rounds + 1, id: page.id, title: page.title, space: page.space, url: page.url, updated: page.updated };
+            }
+            results.push(formatPage(page));
+          }
+        } catch (error) {
+          results.push(`### [오류] ${JSON.stringify(action)}\n${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      const last = rounds + 1 >= MAX_ROUNDS - 1;
+      message = `## 액션 결과\n${results.join("\n\n")}\n\n${last ? "다음 턴이 마지막이다. 필요한 페이지를 읽었으면 done 을 보내라." : "필요하면 더 조사하고, 충분하면 done 을 보내라."}`;
+    }
+
+    if (pagesRead.size === 0) {
+      throw new Error("관련 Confluence 페이지를 찾지 못했습니다. 프로젝트명이나 문서명을 바꿔 다시 요청해 보세요.");
+    }
+
+    // ── 2. render ──
+    yield { type: "status", phase: "render", text: `화면 생성 중 (페이지 ${pagesRead.size}개 근거)` };
+    const queue: string[] = [];
+    let wake: (() => void) | null = null;
+    let finished = false;
+    let program = "";
+    const renderTurn = session
+      .send(renderBrief(req.prompt, req.layout), {
+        onDelta: (delta) => {
+          queue.push(delta);
+          wake?.();
+        },
+      })
+      .finally(() => {
+        finished = true;
+        wake?.();
+      });
+    while (!finished || queue.length) {
+      if (!queue.length) await new Promise<void>((r) => (wake = r));
+      wake = null;
+      while (queue.length) {
+        const delta = queue.shift()!;
+        program += delta;
+        yield { type: "ui", delta };
+      }
+    }
+    const turn = await renderTurn;
+    if (!turn.ok) throw new Error(`agy 오류: ${turn.error || turn.status}`);
+    if (!program.trim()) {
+      program = turn.reply;
+      yield { type: "ui", delta: program };
+    }
+
+    // ── 3. check and repair once ──
+    const errors = checkProgram(cleanProgram(program));
+    if (errors.length) {
+      yield { type: "status", phase: "repair", text: `화면 코드 오류 ${errors.length}건 수정 중` };
+      const fix = await session.send(
+        `작성한 OpenUI Lang에 다음 오류가 있다. 오류를 고친 전체 프로그램을 다시 출력하라. 설명 없이 root = Dashboard( 로 시작한다.\n${errors.map((e) => `- ${e}`).join("\n")}`,
+      );
+      if (fix.ok && fix.reply.trim()) {
+        yield { type: "ui-reset" };
+        yield { type: "ui", delta: fix.reply };
+      }
+    }
+
+    yield { type: "done", seconds: Math.round((Date.now() - started) / 100) / 10, rounds, pages: pagesRead.size };
+  } catch (error) {
+    if (!signal.aborted) yield { type: "error", message: error instanceof Error ? error.message : String(error) };
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+    if (session) void session.close();
+  }
+}

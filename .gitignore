@@ -1,0 +1,8 @@
+node_modules/
+.next/
+*.trash/
+.agy-workspace/
+.iotest/
+.env
+.env.local
+*.log
