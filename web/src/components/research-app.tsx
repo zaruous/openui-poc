@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { LAYOUT_GRID, LAYOUT_LABELS, LAYOUTS, type LayoutId } from "@/lib/layouts";
 import { library } from "@/lib/library";
+import { SOURCE_LABELS, SOURCES, type SourceId } from "@/lib/sources";
 
 import { ReferencePanel, type AttachmentRef, type Dock, type Reference } from "./reference-panel";
 
@@ -83,6 +84,7 @@ export default function ResearchApp() {
   const [selected, setSelected] = useState<LayoutChoice[]>(["auto"]);
   const [multi, setMulti] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [source, setSource] = useState<SourceId | "all">("all");
   const [dock, setDock] = useState<Dock>("right");
   const [refSize, setRefSize] = useState(360);
   const [refCollapsed, setRefCollapsed] = useState(false);
@@ -112,7 +114,7 @@ export default function ResearchApp() {
   };
 
   const run = useCallback(
-    async (text: string, chosen: LayoutChoice[]) => {
+    async (text: string, chosen: LayoutChoice[], from: SourceId | "all") => {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -127,7 +129,7 @@ export default function ResearchApp() {
         const res = await fetch("/api/research", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ prompt: text, layout: chosen }),
+          body: JSON.stringify({ prompt: text, layout: chosen, source: from }),
           signal: controller.signal,
         });
         if (!res.ok || !res.body) {
@@ -214,7 +216,7 @@ export default function ResearchApp() {
         className="search"
         onSubmit={(e) => {
           e.preventDefault();
-          if (prompt.trim() && !running) void run(prompt.trim(), selected);
+          if (prompt.trim() && !running) void run(prompt.trim(), selected, source);
         }}
       >
         <div className="brand">
@@ -224,22 +226,38 @@ export default function ResearchApp() {
             <small>OpenUI × agy 생성형 대시보드</small>
           </div>
         </div>
-        <div className="search-box">
-          <input
-            type="search"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            placeholder="예: 테스트주식회사 월별 투입인원을 차트로 보여줘"
-            aria-label="검색어"
-          />
-          {running ? (
-            <button type="button" className="btn ghost" onClick={stop}>
-              중단
+        <div className="search-main">
+          <div className="search-box">
+            <input
+              type="search"
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="예: 테스트주식회사 월별 투입인원을 차트로 보여줘"
+              aria-label="검색어"
+            />
+            {running ? (
+              <button type="button" className="btn ghost" onClick={stop}>
+                중단
+              </button>
+            ) : null}
+            <button type="submit" className="btn primary" disabled={running || !prompt.trim()}>
+              {running ? "조사 중…" : "검색"}
             </button>
-          ) : null}
-          <button type="submit" className="btn primary" disabled={running || !prompt.trim()}>
-            {running ? "조사 중…" : "검색"}
-          </button>
+          </div>
+          <div className="filters" role="radiogroup" aria-label="검색 대상">
+            {(["all", ...SOURCES] as (SourceId | "all")[]).map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={source === id}
+                className={source === id ? "filter on" : "filter"}
+                onClick={() => setSource(id)}
+              >
+                {SOURCE_LABELS[id]}
+              </button>
+            ))}
+          </div>
         </div>
       </form>
 

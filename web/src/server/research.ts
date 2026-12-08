@@ -15,6 +15,7 @@ import { createParser, generateSystemPrompt, type LibraryJSONSchema, type System
 import { acquireSession, type AgySessionLike } from "./agy";
 import { getPage, listAttachments, listSpaces, search, type Attachment, type PageDoc } from "./confluence";
 import type { LayoutId } from "@/lib/layouts";
+import type { SourceId } from "@/lib/sources";
 
 const MAX_ROUNDS = Number(process.env.RESEARCH_MAX_ROUNDS) || 5;
 const MAX_ACTIONS = 6;
@@ -43,6 +44,8 @@ export interface ResearchRequest {
   prompt: string;
   /** Presets the AI may pick from; empty = AI decides freely. */
   layouts: LayoutId[];
+  /** Sources the user allowed. Only "confluence" exists, so research always runs on Confluence for now. */
+  sources: SourceId[];
 }
 
 // The generated spec carries the library and its prompt options; generateSystemPrompt takes them separately.

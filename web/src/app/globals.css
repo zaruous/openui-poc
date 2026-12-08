@@ -78,7 +78,7 @@ input {
   height: 44px;
   border-radius: 12px;
 }
-.app.home .search-box {
+.app.home .search-main {
   width: min(640px, 100%);
 }
 
@@ -99,14 +99,43 @@ input {
 .app.results .brand small {
   display: none;
 }
-.app.results .search-box {
+.app.results .search-main {
   flex: 1;
   max-width: 760px;
 }
 
+.search-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .search-box {
   display: flex;
   gap: 8px;
+}
+/* source filter, like the tabs under a search box */
+.filters {
+  display: flex;
+  gap: 4px;
+  padding-left: 12px;
+}
+.app.home .filters {
+  justify-content: center;
+  padding-left: 0;
+}
+.filter {
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 2px 8px 4px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.filter.on {
+  border-bottom-color: var(--brand);
+  color: var(--brand);
+  font-weight: 600;
 }
 .search-box input {
   flex: 1;
