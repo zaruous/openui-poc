@@ -1,4 +1,4 @@
-# OpenUI Confluence Insight — 기능 테스트 캡처
+# OpenUI Brain Insight — 기능 테스트 캡처
 
 테스트 일자: 2026-12-08 · agy CLI 기본 모델 · 로컬 실행 (가상 Confluence 8090, 웹 3100)
 

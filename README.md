@@ -1,4 +1,4 @@
-# OpenUI Confluence Insight (PoC)
+# OpenUI Brain Insight (PoC)
 
 Confluence에 흩어진 프로젝트 문서를 **LLM이 직접 조사**하고, 사용자가 요청한 형태(차트, 인포그래픽, 카드형 등)로 **화면을 생성해 그려 주는** 웹 PoC입니다.
 

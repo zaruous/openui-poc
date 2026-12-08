@@ -1,4 +1,4 @@
-# web — Confluence Insight (Next.js + OpenUI)
+# web — Brain Insight (Next.js + OpenUI)
 
 전체 설명과 실행 방법은 저장소 루트의 [README.md](../README.md)를 보세요.
 OpenUI 코딩 에이전트용 가이드는 [AGENTS.md](AGENTS.md)에 있습니다.

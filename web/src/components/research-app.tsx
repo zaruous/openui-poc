@@ -222,7 +222,7 @@ export default function ResearchApp() {
         <div className="brand">
           <span className="brand-dot" />
           <div>
-            <strong>Confluence Insight</strong>
+            <strong>Brain Insight</strong>
             <small>OpenUI × agy 생성형 대시보드</small>
           </div>
         </div>
