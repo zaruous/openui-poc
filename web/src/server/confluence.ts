@@ -25,16 +25,26 @@ export interface PageDoc {
   text: string;
 }
 
+export interface Attachment {
+  id: string;
+  title: string;
+  mediaType: string;
+  fileSize: number;
+  created: string;
+  url: string;
+}
+
 export interface Space {
   key: string;
   name: string;
   description: string;
 }
 
-/** Public page URL a browser can open (the evidence links). */
+const PUBLIC_URL = (process.env.NEXT_PUBLIC_CONFLUENCE_URL || BASE_URL).replace(/\/+$/, "");
+
+/** Public page URL a browser can open (the reference links). */
 export function pageUrl(space: string, id: string): string {
-  const base = (process.env.NEXT_PUBLIC_CONFLUENCE_URL || BASE_URL).replace(/\/+$/, "");
-  return `${base}/wiki/spaces/${space}/pages/${id}`;
+  return `${PUBLIC_URL}/wiki/spaces/${space}/pages/${id}`;
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -111,4 +121,26 @@ export function storageToText(html: string): string {
     .replace(/[ \t]+/g, " ")
     .replace(/\n\s*\n+/g, "\n")
     .trim();
+}
+
+/** Files attached to a page (metadata and a browser download link; contents are not read). */
+export async function listAttachments(pageId: string, signal?: AbortSignal): Promise<Attachment[]> {
+  if (!/^\d+$/.test(pageId)) throw new Error(`잘못된 페이지 id: ${pageId}`);
+  const data = await getJson<{
+    results: {
+      id: string;
+      title: string;
+      extensions?: { mediaType?: string; fileSize?: number };
+      version?: { when?: string };
+      _links: { download: string };
+    }[];
+  }>(`/wiki/rest/api/content/${pageId}/child/attachment?limit=50`, signal);
+  return data.results.map((a) => ({
+    id: a.id,
+    title: a.title,
+    mediaType: a.extensions?.mediaType ?? "",
+    fileSize: a.extensions?.fileSize ?? 0,
+    created: a.version?.when?.slice(0, 10) ?? "",
+    url: `${PUBLIC_URL}/wiki${a._links.download}`,
+  }));
 }

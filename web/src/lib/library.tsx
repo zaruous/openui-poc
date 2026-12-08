@@ -1,13 +1,13 @@
 /**
- * Component library for the Confluence research dashboard.
+ * Component library for the research dashboard.
  *
  * It is the OpenUI Intelligent UI kit (Grid, Card, Chart, Table, Badge, Markdown, ...) plus
- * five domain components the model uses to lay out a report:
- *   Dashboard  - the root: title, preset layout, KPI strip, panels, details, evidence
+ * four domain components the model uses to lay out a report:
+ *   Dashboard  - the root: title, preset layout, KPI strip, panels, details
  *   Panel      - one cell of the layout, with a heading
  *   Kpi        - a stat tile
  *   PlanActual - plan-versus-actual bars (the infographic)
- *   Evidence   - the Confluence pages the numbers came from, linked and quoted
+ * (Insight is a small callout.) Sources are listed by the page's reference panel, not by the model.
  *
  * `openui generate src/lib/library.tsx --spec` writes the prompt spec the server uses.
  */
@@ -46,14 +46,13 @@ const DashboardSchema = z.object({
   panels: children,
   kpis: children.optional(),
   details: children.optional(),
-  evidence: node.optional(),
 });
 
 const Dashboard = defineComponent({
   name: "Dashboard",
   props: DashboardSchema,
   description:
-    'The page root. layout places panels: "1x1" one panel, "1col-2row" two stacked, "2col-1row" two side by side, "2col-2row" four in a 2x2 grid, "3col-1row" three across, "cards" a wrapping grid of small cards. kpis is a row of Kpi tiles above the panels. details holds the detail tables below the panels. evidence is one Evidence block at the bottom.',
+    'The page root. layout places panels: "1x1" one panel, "1col-2row" two stacked, "2col-1row" two side by side, "2col-2row" four in a 2x2 grid, "3col-1row" three across, "cards" a wrapping grid of small cards. kpis is a row of Kpi tiles above the panels. details holds the detail tables below the panels.',
   component: ({ props, renderNode }) => {
     const layout = LAYOUT_GRID[props.layout] ? props.layout : "1x1";
     const grid = LAYOUT_GRID[layout];
@@ -76,7 +75,6 @@ const Dashboard = defineComponent({
             {renderNode(details)}
           </section>
         ) : null}
-        {props.evidence ? <section className="dash-evidence">{renderNode(props.evidence)}</section> : null}
       </article>
     );
   },
@@ -226,51 +224,9 @@ function inlineMarkdown(text: string): string {
     .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
 }
 
-// ── Evidence ────────────────────────────────────────────────────────────────
-
-const EvidenceItem = z.object({
-  pageId: z.string(),
-  title: z.string(),
-  quote: z.string(),
-  space: z.string().optional(),
-  usedFor: z.string().optional(),
-});
-
-const CONFLUENCE_URL = (process.env.NEXT_PUBLIC_CONFLUENCE_URL || "http://localhost:8090").replace(/\/+$/, "");
-
-const Evidence = defineComponent({
-  name: "Evidence",
-  props: z.object({
-    items: z.array(EvidenceItem),
-    title: z.string().optional(),
-  }),
-  description:
-    "The sources: one item per Confluence page used, with its pageId, exact title, a short verbatim quote of the figures used, and usedFor naming which panel or KPI it backs.",
-  component: ({ props }) => {
-    const items = Array.isArray(props.items) ? props.items.filter(Boolean) : [];
-    return (
-      <div className="evidence">
-        <h2>{props.title ?? "근거 (Confluence)"}</h2>
-        <ol>
-          {items.map((item, idx) => (
-            <li key={`${item.pageId}-${idx}`}>
-              <a href={`${CONFLUENCE_URL}/wiki/spaces/${item.space || "TEST"}/pages/${item.pageId}`} target="_blank" rel="noreferrer">
-                {item.title}
-              </a>
-              <span className="evidence-id">#{item.pageId}</span>
-              {item.usedFor ? <span className="evidence-use">{item.usedFor}</span> : null}
-              <blockquote>{item.quote}</blockquote>
-            </li>
-          ))}
-        </ol>
-      </div>
-    );
-  },
-});
-
 // ── library ─────────────────────────────────────────────────────────────────
 
-const own = [Dashboard, Panel, Kpi, PlanActual, Insight, Evidence];
+const own = [Dashboard, Panel, Kpi, PlanActual, Insight];
 
 export const library = createLibrary({
   root: "Dashboard",
@@ -291,21 +247,21 @@ export const library = createLibrary({
 
 export const promptOptions = {
   preamble:
-    "You build a one-page project status dashboard in Korean from Confluence research that is already in this conversation. Every number on the page must come from the pages you read.",
+    "You build a one-page project status dashboard in Korean from research (Confluence pages, web pages) that is already in this conversation. Every number on the page must come from the pages you read.",
   additionalRules: [
     "Write only openui-lang statements. No prose before or after, no code fences.",
     "root = Dashboard(...). Use the layout the user asked for; when it is \"auto\", pick the one that fits the number of views the request needs.",
     'For trends over months use Chart("line", data, "month", [series...]); for comparisons per item Chart("bar", ...) or PlanActual; for shares Chart("donut", ...). Chart data is an array of objects with the x key and one numeric key per series, series names in Korean.',
     "When the user asks for an infographic, lead with Kpi tiles and PlanActual bars rather than tables.",
     "details holds Table(columns, rows) with the line items behind the charts (for example the WBS rows or the monthly rows), so a reader can check every figure.",
-    "evidence is one Evidence listing every page you used: its numeric pageId, exact title, a short verbatim quote with the figures, and usedFor.",
+    "Do not list sources on the page; the app shows the pages you read next to the dashboard.",
     "Add one or two Insight blocks for the main finding (causes, risks) only when the sources state them.",
     "Keep statements short: define data arrays as their own statements and reference them by name.",
   ],
   examples: [
     `Example (sample project, illustrative numbers only): plan vs actual effort with monthly headcount, layout "1col-2row":
 
-root = Dashboard("샘플 프로젝트 공수 현황", "기준일 2026-05-31 · 월간 진척보고", "1col-2row", [p1, p2], [k1, k2, k3], [t1], ev)
+root = Dashboard("샘플 프로젝트 공수 현황", "기준일 2026-05-31 · 월간 진척보고", "1col-2row", [p1, p2], [k1, k2, k3], [t1])
 k1 = Kpi("누적 실적 공수", 410, "MD", "계획 400MD 대비 +10MD", "warn", "투입인력 현황")
 k2 = Kpi("누적 실적 진척률", "31.5", "%", "-3.5%p", "warn", "계획 35.0%")
 k3 = Kpi("5월 투입 인원", 7, "명", "계획 6명", "info")
@@ -313,7 +269,6 @@ p1 = Panel("월별 누적 공수 (계획 vs 실적)", [Chart("line", md, "month"
 p2 = Panel("월별 투입 인원", [Chart("bar", hc, "month", ["계획 인원", "실적 인원"])])
 md = [{month: "2026-04", "누적 계획": 200, "누적 실적": 190}, {month: "2026-05", "누적 계획": 400, "누적 실적": 410}]
 hc = [{month: "2026-04", "계획 인원": 5, "실적 인원": 5}, {month: "2026-05", "계획 인원": 6, "실적 인원": 7}]
-t1 = Table(["월", "계획 인원", "실적 인원", "계획 MD", "실적 MD"], [["2026-04", 5, 5, 200, 190], ["2026-05", 6, 7, 200, 220]])
-ev = Evidence([{pageId: "100999", title: "[샘플] 월별 투입인력 현황", quote: "2026-05 | 6 | 7 | 200 | 220", usedFor: "월별 인원·공수 차트"}])`,
+t1 = Table(["월", "계획 인원", "실적 인원", "계획 MD", "실적 MD"], [["2026-04", 5, 5, 200, 190], ["2026-05", 6, 7, 200, 220]])`,
   ],
 };

@@ -1,4 +1,4 @@
-# OpenUI Confluence Insight — 소개
+# OpenUI Brain Insight — 소개
 
 > Confluence에 흩어진 프로젝트 문서를 AI가 직접 조사하고, 사용자가 원하는 모양의 화면으로 그려 주는 PoC
 > 저장소: https://github.com/zaruous/openui-poc · 기능 테스트 내역: [feature-test.md](feature-test.md), [GitHub 이슈 #1](https://github.com/zaruous/openui-poc/issues/1)

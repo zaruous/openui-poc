@@ -378,4 +378,34 @@ addPage({
 <p>SPI(일정성과지수) = 실적 진척률 / 계획 진척률. 0.9 미만이면 주의, 0.8 미만이면 위험.</p>`,
 });
 
+// ── 첨부파일 (메타데이터만; 다운로드는 server.js가 자리표시 텍스트를 돌려준다) ──
+
+// 페이지 제목 → [파일명, 바이트, 올린 날짜]
+const ATTACHMENTS = {
+  '[테스트주식회사] WBS 계획서 v1.3': [['WBS_계획서_v1.3.xlsx', 48213, '2026-08-05'], ['WBS_변경이력_CR-003.pdf', 212480, '2026-08-05']],
+  '[테스트주식회사] 월별 투입인력 계획 및 실적': [['투입인력_계획실적_2026-11.xlsx', 31877, '2026-11-30']],
+  '[테스트주식회사] 월간 진척보고 2026년 11월': [['월간보고_2026-11.pptx', 1843200, '2026-11-30'], ['진척현황_차트_2026-11.png', 96512, '2026-11-30']],
+  '[테스트주식회사] 기능 구현 현황 (요구사항 추적표 요약)': [['요구사항_추적표_v2.4.xlsx', 154624, '2026-11-28']],
+  '[테스트주식회사] 이슈 및 리스크 관리대장': [['이슈리스크_관리대장.xlsx', 40960, '2026-11-26']],
+  '[테스트주식회사] 회의록 2026-07-28 변경요청 CR-003 검토': [['CR-003_변경요청서.docx', 58368, '2026-07-28']],
+};
+
+const MEDIA_TYPES = {
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pdf: 'application/pdf',
+  png: 'image/png',
+};
+
+pages.forEach(p => {
+  p.attachments = (ATTACHMENTS[p.title] || []).map(([title, fileSize, created], i) => ({
+    id: `att${p.id}${i + 1}`,
+    title,
+    fileSize,
+    created,
+    mediaType: MEDIA_TYPES[title.split('.').pop()] || 'application/octet-stream',
+  }));
+});
+
 module.exports = { SPACES, pages, BASE_DATE };
