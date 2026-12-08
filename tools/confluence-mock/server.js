@@ -8,6 +8,8 @@
  *   GET /wiki/rest/api/search?cql=...&limit=10&start=0
  *   GET /wiki/rest/api/content/search?cql=...
  *   GET /wiki/rest/api/content/{id}?expand=body.storage,version,space,metadata.labels
+ *   GET /wiki/rest/api/content/{id}/child/attachment   첨부 목록 (메타데이터)
+ *   GET /wiki/download/attachments/{id}/{파일명}         첨부 다운로드 (자리표시 텍스트)
  *   GET /wiki/spaces/{key}/pages/{id}            사람이 보는 HTML 화면 (근거 링크용)
  *
  * CQL 은 자주 쓰는 일부만 해석한다: text ~, title ~, title =, space =, space in (...),
@@ -241,6 +243,32 @@ function handle(req, res) {
     if (!p) return send(res, 404, { statusCode: 404, message: `No content found with id ${m[1]}` });
     const expand = String(url.searchParams.get('expand') || '').split(',').map(s => s.trim());
     return send(res, 200, contentJson(p, expand));
+  }
+
+  m = path.match(/^\/wiki\/rest\/api\/content\/(\d+)\/child\/attachment$/);
+  if (m) {
+    const p = pages.find(x => x.id === m[1]);
+    if (!p) return send(res, 404, { statusCode: 404, message: `No content found with id ${m[1]}` });
+    const results = p.attachments.map(a => ({
+      id: a.id,
+      type: 'attachment',
+      status: 'current',
+      title: a.title,
+      metadata: { mediaType: a.mediaType },
+      extensions: { mediaType: a.mediaType, fileSize: a.fileSize },
+      version: { number: 1, when: `${a.created}T09:00:00.000Z`, by: { displayName: p.author } },
+      _links: { download: `/download/attachments/${p.id}/${encodeURIComponent(a.title)}?version=1&api=v2` },
+    }));
+    return send(res, 200, { results, start: 0, limit: 50, size: results.length, _links: { base: `${BASE_URL}/wiki` } });
+  }
+
+  m = path.match(/^\/wiki\/download\/attachments\/(\d+)\/(.+)$/);
+  if (m) {
+    const p = pages.find(x => x.id === m[1]);
+    const name = decodeURIComponent(m[2]);
+    const a = p && p.attachments.find(x => x.title === name);
+    if (!a) return send(res, 404, 'Not found', 'text/plain; charset=utf-8');
+    return send(res, 200, `가상 첨부파일입니다 (실제 내용 없음).\n파일: ${a.title}\n페이지: ${p.title} (${p.id})\n크기: ${a.fileSize} bytes\n`, 'text/plain; charset=utf-8');
   }
 
   m = path.match(/^\/wiki\/spaces\/([A-Z]+)\/pages\/(\d+)/);

@@ -82,11 +82,13 @@ input {
   width: min(640px, 100%);
 }
 
-/* results: the search box becomes a top bar and the result fills the body */
+/* results: the search box becomes a top bar; below it the result (body) and the docked reference panel */
+.app.results {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
 .app.results .search {
-  position: sticky;
-  top: 0;
-  z-index: 3;
   display: flex;
   align-items: center;
   gap: 24px;
@@ -361,8 +363,218 @@ input {
   font-size: 13px;
 }
 
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.workspace.dock-left {
+  flex-direction: row-reverse;
+}
+.workspace.dock-bottom {
+  flex-direction: column;
+}
 .canvas {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
   padding: 0 28px 40px;
+}
+
+/* ── docked reference panel ─────────────────────────────────────────────── */
+
+.refs {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+}
+.refs-right {
+  border-left: 1px solid var(--line);
+}
+.refs-left {
+  border-right: 1px solid var(--line);
+}
+.refs-bottom {
+  border-top: 1px solid var(--line);
+}
+.refs-resize {
+  position: absolute;
+  z-index: 1;
+  touch-action: none;
+}
+.refs-right .refs-resize,
+.refs-left .refs-resize {
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+}
+.refs-right .refs-resize {
+  left: -4px;
+}
+.refs-left .refs-resize {
+  right: -4px;
+}
+.refs-bottom .refs-resize {
+  left: 0;
+  right: 0;
+  top: -4px;
+  height: 8px;
+  cursor: row-resize;
+}
+.refs-resize:hover {
+  background: var(--brand-soft);
+}
+.refs-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.refs-count {
+  flex: 1;
+  color: var(--muted);
+  font-size: 12px;
+}
+.refs-tools {
+  display: flex;
+  gap: 2px;
+}
+.dock-btn {
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+.dock-btn:hover {
+  border-color: var(--line);
+}
+.dock-btn.on {
+  background: var(--brand-soft);
+}
+/* the dock icon: a box with the docked side filled */
+.dock-btn i {
+  width: 14px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+.dock-btn.on i {
+  color: var(--brand);
+}
+.dock-btn i[data-dock="right"] {
+  box-shadow: inset -5px 0 0 currentColor;
+}
+.dock-btn i[data-dock="left"] {
+  box-shadow: inset 5px 0 0 currentColor;
+}
+.dock-btn i[data-dock="bottom"] {
+  box-shadow: inset 0 -4px 0 currentColor;
+}
+.refs-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 16px 20px;
+}
+.refs-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.refs-bottom .refs-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}
+.refs-list > li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.ref-kind {
+  color: var(--faint);
+  font-size: 11px;
+}
+.ref-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ref-meta {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.ref-files {
+  list-style: none;
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ref-files li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  min-width: 0;
+}
+.ref-files a {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ref-files small {
+  color: var(--faint);
+}
+.file-ext {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #eef2f7;
+  color: #475569;
+  font-size: 10px;
+  font-weight: 700;
+}
+.refs-more {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+}
+.refs.collapsed {
+  justify-content: flex-start;
+  align-items: center;
+}
+.refs-tab {
+  border: none;
+  background: none;
+  color: var(--brand);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 10px 8px;
+  cursor: pointer;
+}
+.refs-right.collapsed .refs-tab,
+.refs-left.collapsed .refs-tab {
+  writing-mode: vertical-rl;
 }
 .canvas-bar {
   display: flex;
@@ -696,8 +908,7 @@ input {
   background: var(--bad-soft);
 }
 
-.dash-details,
-.evidence {
+.dash-details {
   padding: 18px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -708,65 +919,10 @@ input {
   min-width: 0;
   overflow-x: auto;
 }
-.dash-details h2,
-.evidence h2 {
+.dash-details h2 {
   font-size: 15px;
   font-weight: 650;
 }
-.evidence ol {
-  list-style: none;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 10px;
-  counter-reset: ev;
-}
-.evidence li {
-  counter-increment: ev;
-  position: relative;
-  padding: 12px 12px 12px 40px;
-  border-radius: 10px;
-  background: #f8fafc;
-  font-size: 13px;
-}
-.evidence li::before {
-  content: counter(ev);
-  position: absolute;
-  left: 12px;
-  top: 12px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--brand);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.evidence li a {
-  font-weight: 600;
-}
-.evidence-id {
-  margin-left: 6px;
-  color: var(--faint);
-  font-size: 11.5px;
-}
-.evidence-use {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.evidence blockquote {
-  margin-top: 6px;
-  padding-left: 8px;
-  border-left: 2px solid #cbd5e1;
-  color: #334155;
-  font-size: 12.5px;
-  white-space: pre-wrap;
-}
-
 @media (max-width: 1100px) {
   .dash-grid {
     grid-template-columns: 1fr !important;

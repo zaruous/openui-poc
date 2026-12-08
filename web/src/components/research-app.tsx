@@ -7,13 +7,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LAYOUT_GRID, LAYOUT_LABELS, LAYOUTS, type LayoutId } from "@/lib/layouts";
 import { library } from "@/lib/library";
 
+import { ReferencePanel, type AttachmentRef, type Dock, type Reference } from "./reference-panel";
+
 type LayoutChoice = LayoutId | "auto";
 
 type ResearchEvent =
   | { type: "status"; phase: string; text: string }
   | { type: "thought"; round: number; text: string }
   | { type: "search"; round: number; cql: string; total: number; hits: { id: string; title: string; space: string; url: string }[] }
-  | { type: "page"; round: number; id: string; title: string; space: string; url: string; updated: string }
+  | { type: "page"; round: number; id: string; title: string; space: string; url: string; updated: string; attachments: AttachmentRef[] }
   | { type: "ui"; delta: string }
   | { type: "ui-reset" }
   | { type: "done"; seconds: number; rounds: number; pages: number }
@@ -81,6 +83,10 @@ export default function ResearchApp() {
   const [selected, setSelected] = useState<LayoutChoice[]>(["auto"]);
   const [multi, setMulti] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [dock, setDock] = useState<Dock>("right");
+  const [refSize, setRefSize] = useState(360);
+  const [refCollapsed, setRefCollapsed] = useState(false);
+  const [runId, setRunId] = useState(0);
   const [running, setRunning] = useState(false);
   const [events, setEvents] = useState<ResearchEvent[]>([]);
   const [program, setProgram] = useState("");
@@ -110,6 +116,7 @@ export default function ResearchApp() {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
+      setRunId((n) => n + 1);
       setRunning(true);
       setEvents([]);
       setProgram("");
@@ -172,6 +179,16 @@ export default function ResearchApp() {
   // Before the first search the page is just the search box (home); afterwards the result fills the body.
   const started = running || events.length > 0 || !!cleaned || !!error;
 
+  const refs = useMemo<Reference[]>(
+    () =>
+      events.flatMap((ev) =>
+        ev.type === "page"
+          ? [{ kind: "confluence", id: ev.id, title: ev.title, url: ev.url, space: ev.space, updated: ev.updated, attachments: ev.attachments ?? [] }]
+          : [],
+      ),
+    [events],
+  );
+
   useEffect(() => {
     if (!menuOpen) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
@@ -227,31 +244,44 @@ export default function ResearchApp() {
       </form>
 
       {started ? (
-        <main className="canvas">
-          <div className="canvas-bar">
-            <span className={running ? "pulse on" : "pulse"} />
-            <span className="canvas-status">
-              {status || (summary ? `완료 · ${summary.seconds}초 · 근거 페이지 ${summary.pages}개` : "대기 중")}
-            </span>
-            <button type="button" className="btn ghost sm" onClick={() => setShowCode((v) => !v)} disabled={!cleaned}>
-              {showCode ? "화면 보기" : "OpenUI Lang 보기"}
-            </button>
-          </div>
-
-          {error ? <div className="error">⚠ {error}</div> : null}
-
-          {showCode && cleaned ? (
-            <pre className="code">{cleaned}</pre>
-          ) : cleaned ? (
-            <div className="render">
-              <ThemeProvider mode="light">
-                <Renderer response={cleaned} library={library} isStreaming={streamingUi} />
-              </ThemeProvider>
+        <div className={`workspace dock-${dock}`}>
+          <main className="canvas">
+            <div className="canvas-bar">
+              <span className={running ? "pulse on" : "pulse"} />
+              <span className="canvas-status">
+                {status || (summary ? `완료 · ${summary.seconds}초 · 근거 페이지 ${summary.pages}개` : "대기 중")}
+              </span>
+              <button type="button" className="btn ghost sm" onClick={() => setShowCode((v) => !v)} disabled={!cleaned}>
+                {showCode ? "화면 보기" : "OpenUI Lang 보기"}
+              </button>
             </div>
-          ) : running ? (
-            <Skeleton layout={layout} label={status || "준비 중"} />
-          ) : null}
-        </main>
+
+            {error ? <div className="error">⚠ {error}</div> : null}
+
+            {showCode && cleaned ? (
+              <pre className="code">{cleaned}</pre>
+            ) : cleaned ? (
+              <div className="render">
+                <ThemeProvider mode="light">
+                  <Renderer response={cleaned} library={library} isStreaming={streamingUi} />
+                </ThemeProvider>
+              </div>
+            ) : running ? (
+              <Skeleton layout={layout} label={status || "준비 중"} />
+            ) : null}
+          </main>
+          <ReferencePanel
+            key={runId}
+            refs={refs}
+            running={running}
+            dock={dock}
+            onDock={setDock}
+            size={refSize}
+            onSize={setRefSize}
+            collapsed={refCollapsed}
+            onCollapsed={setRefCollapsed}
+          />
+        </div>
       ) : null}
 
       {menuOpen ? <div className="scrim" onClick={() => setMenuOpen(false)} /> : null}

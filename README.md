@@ -26,14 +26,14 @@ Confluence에 흩어진 프로젝트 문서를 **LLM이 직접 조사**하고, �
         │
         ▼
 브라우저 <Renderer/>가 토큰이 도착하는 대로 대시보드를 그림
-(KPI → 패널 그리드 → 상세 내역 표 → Confluence 근거 카드)
+(KPI → 패널 그리드 → 상세 내역 표, 옆에 레퍼런스 패널)
 ```
 
 - **LLM이 자료조사를 한다**: agy는 `{"action":"search","cql":"..."}`, `{"action":"get_page","id":"..."}`, `{"action":"done"}` 같은 액션을 JSON으로 내고, 서버가 Confluence에 대신 질의해 결과를 돌려줍니다. agy 자신의 파일·셸 도구는 빈 작업 폴더와 기본 권한 모드에 묶여 있어 쓰지 못합니다.
 - **검색형 첫 화면**: 첫 화면은 가운데 검색창 하나뿐이고, 검색하면 검색창이 위쪽 바로 올라가고 결과 화면이 본문 전체 폭에 그려집니다.
 - **레이아웃 프리셋**: 자동(AI 판단), 1열 1행, 1열 2행, 2열 1행, 2열 2행, 3열 1행, 카드형 중에서 고릅니다. 선택은 메인에 보이지 않고 오른쪽 위 햄버거 메뉴(설정·예시 요청·조사 과정) 안에 있으며, 기본은 자동입니다. "여러 개 선택"을 켜면 고른 후보 중에서 AI가 하나를 고릅니다. 고른 레이아웃은 결과가 오기 전에 골격으로 먼저 그려집니다.
-- **근거 제시**: 모든 화면 하단에 사용한 Confluence 페이지가 제목, 인용, 용도와 함께 링크로 붙습니다. 햄버거 메뉴의 "조사 과정"에는 실행한 CQL과 읽은 페이지가 남습니다.
-- **커스텀 OpenUI 컴포넌트** (`web/src/lib/library.tsx`): `Dashboard`, `Panel`, `Kpi`, `PlanActual`(계획 대비 실적 인포그래픽), `Insight`, `Evidence`. 여기에 OpenUI Intelligent UI 키트의 `Chart`, `Table`, `Grid`, `Badge` 등도 함께 씁니다.
+- **레퍼런스 패널**: 결과 옆 도킹 패널(오른쪽·왼쪽·아래로 붙이기, 경계를 끌어 크기 조절, 접기)에 AI가 읽은 Confluence 페이지와 그 첨부파일이 링크로 쌓입니다. 기본 15개, "더보기"로 15개씩 늘립니다. 출처 종류(`kind`)로 구분해 두어 추후 SQL 조회 결과나 다른 서비스 API 응답도 같은 패널에 붙일 수 있습니다. 햄버거 메뉴의 "조사 과정"에는 실행한 CQL과 읽은 페이지가 남습니다.
+- **커스텀 OpenUI 컴포넌트** (`web/src/lib/library.tsx`): `Dashboard`, `Panel`, `Kpi`, `PlanActual`(계획 대비 실적 인포그래픽), `Insight`. 여기에 OpenUI Intelligent UI 키트의 `Chart`, `Table`, `Grid`, `Badge` 등도 함께 씁니다.
 
 ## 화면
 
@@ -69,7 +69,7 @@ npm run dev:all                  # 가상 Confluence(8090) + Next.js(3000) 동�
 | 환경변수 | 기본값 | 설명 |
 |---|---|---|
 | `CONFLUENCE_BASE_URL` | `http://localhost:8090` | Confluence REST 주소. 실제 사이트로 바꾸면 mock 대신 그 사이트를 조회합니다(인증은 `web/src/server/confluence.ts`에 추가). |
-| `NEXT_PUBLIC_CONFLUENCE_URL` | `http://localhost:8090` | 근거 링크가 여는 주소 |
+| `NEXT_PUBLIC_CONFLUENCE_URL` | `http://localhost:8090` | 레퍼런스 링크(페이지·첨부 다운로드)가 여는 주소 |
 | `AGY_BIN` / `AGY_MODEL` / `AGY_EFFORT` | CLI 기본값 | agy 실행 파일, 모델(`agy models`), effort |
 | `AGY_PREWARM` | `1` | 다음 요청용 agy 프로세스를 미리 띄워 둡니다. `0`이면 끕니다. |
 | `RESEARCH_MAX_ROUNDS` | `5` | 자료조사 최대 턴 수 |
@@ -82,6 +82,8 @@ npm run dev:all                  # 가상 Confluence(8090) + Next.js(3000) 동�
 GET /wiki/rest/api/space
 GET /wiki/rest/api/search?cql=space = TEST AND text ~ "투입인력"&limit=10
 GET /wiki/rest/api/content/{id}?expand=body.storage,version,space,metadata.labels
+GET /wiki/rest/api/content/{id}/child/attachment      첨부 목록 (메타데이터)
+GET /wiki/download/attachments/{id}/{파일명}           첨부 다운로드 (자리표시 텍스트)
 GET /wiki/spaces/{key}/pages/{id}      # 사람이 보는 HTML 화면
 ```
 

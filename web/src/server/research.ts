@@ -13,7 +13,7 @@ import librarySpec from "@/generated/spec.json";
 import { createParser, generateSystemPrompt, type LibraryJSONSchema, type SystemPromptOptions } from "@openuidev/lang-core";
 
 import { acquireSession, type AgySessionLike } from "./agy";
-import { getPage, listSpaces, search, type PageDoc } from "./confluence";
+import { getPage, listAttachments, listSpaces, search, type Attachment, type PageDoc } from "./confluence";
 import type { LayoutId } from "@/lib/layouts";
 
 const MAX_ROUNDS = Number(process.env.RESEARCH_MAX_ROUNDS) || 5;
@@ -24,7 +24,16 @@ export type ResearchEvent =
   | { type: "status"; phase: "boot" | "research" | "render" | "repair"; text: string }
   | { type: "thought"; round: number; text: string }
   | { type: "search"; round: number; cql: string; total: number; hits: { id: string; title: string; space: string; url: string }[] }
-  | { type: "page"; round: number; id: string; title: string; space: string; url: string; updated: string }
+  | {
+      type: "page";
+      round: number;
+      id: string;
+      title: string;
+      space: string;
+      url: string;
+      updated: string;
+      attachments: Attachment[];
+    }
   | { type: "ui"; delta: string }
   | { type: "ui-reset" }
   | { type: "done"; seconds: number; rounds: number; pages: number }
@@ -100,7 +109,7 @@ ${prompt}
 
 ## 출력
 OpenUI Lang 문장만 출력한다. 설명, 마크다운, 코드펜스 없이 첫 줄은 \`root = Dashboard(\` 로 시작한다. 화면의 모든 글은 한국어로 쓴다.
-상세 내역(details)에는 차트의 원본 행을 표로 넣고, evidence에는 사용한 모든 페이지를 pageId, 정확한 제목, 수치가 들어간 짧은 인용과 함께 넣는다.`;
+상세 내역(details)에는 차트의 원본 행을 표로 넣는다. 출처 목록은 화면 옆 레퍼런스 패널이 따로 보여 주므로 화면에 넣지 않는다.`;
 }
 
 function parseActions(reply: string): { thought: string; actions: Action[] } | null {
@@ -191,7 +200,9 @@ export async function* runResearch(req: ResearchRequest, signal: AbortSignal): A
             const page = pagesRead.get(id) ?? (await getPage(id, signal));
             if (!pagesRead.has(id)) {
               pagesRead.set(id, page);
-              yield { type: "page", round: rounds + 1, id: page.id, title: page.title, space: page.space, url: page.url, updated: page.updated };
+              // A failed attachment lookup must not stop the research; the page still counts as a reference.
+              const attachments = await listAttachments(page.id, signal).catch(() => []);
+              yield { type: "page", round: rounds + 1, id: page.id, title: page.title, space: page.space, url: page.url, updated: page.updated, attachments };
             }
             results.push(formatPage(page));
           }

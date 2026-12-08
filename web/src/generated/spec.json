@@ -2,8 +2,8 @@
   "root": "Dashboard",
   "components": {
     "Dashboard": {
-      "signature": "Dashboard(title: string, subtitle?: string, layout: \"1x1\" | \"1col-2row\" | \"2col-1row\" | \"2col-2row\" | \"3col-1row\" | \"cards\", panels: Node[], kpis?: Node[], details?: Node[], evidence?: Node)",
-      "description": "The page root. layout places panels: \"1x1\" one panel, \"1col-2row\" two stacked, \"2col-1row\" two side by side, \"2col-2row\" four in a 2x2 grid, \"3col-1row\" three across, \"cards\" a wrapping grid of small cards. kpis is a row of Kpi tiles above the panels. details holds the detail tables below the panels. evidence is one Evidence block at the bottom."
+      "signature": "Dashboard(title: string, subtitle?: string, layout: \"1x1\" | \"1col-2row\" | \"2col-1row\" | \"2col-2row\" | \"3col-1row\" | \"cards\", panels: Node[], kpis?: Node[], details?: Node[])",
+      "description": "The page root. layout places panels: \"1x1\" one panel, \"1col-2row\" two stacked, \"2col-1row\" two side by side, \"2col-2row\" four in a 2x2 grid, \"3col-1row\" three across, \"cards\" a wrapping grid of small cards. kpis is a row of Kpi tiles above the panels. details holds the detail tables below the panels."
     },
     "Panel": {
       "signature": "Panel(title: string, children: Node[], description?: string, span?: number)",
@@ -20,10 +20,6 @@
     "Insight": {
       "signature": "Insight(text: string, title?: string, tone?: \"neutral\" | \"good\" | \"warn\" | \"bad\" | \"info\")",
       "description": "A short highlighted finding or warning drawn from the sources (one or two sentences, markdown bold allowed)."
-    },
-    "Evidence": {
-      "signature": "Evidence(items: {pageId: string, title: string, quote: string, space?: string, usedFor?: string}[], title?: string)",
-      "description": "The sources: one item per Confluence page used, with its pageId, exact title, a short verbatim quote of the figures used, and usedFor naming which panel or KPI it backs."
     },
     "Col": {
       "signature": "Col(children: Node[], gap?: number, align?: \"start\" | \"center\" | \"end\" | \"stretch\")",
@@ -242,8 +238,7 @@
         "Panel",
         "Kpi",
         "PlanActual",
-        "Insight",
-        "Evidence"
+        "Insight"
       ],
       "notes": [
         "- Every answer is one Dashboard. Put each chart or infographic in its own Panel inside panels.",
@@ -599,9 +594,6 @@
       "Insight": {
         "$ref": "#/$defs/Insight"
       },
-      "Evidence": {
-        "$ref": "#/$defs/Evidence"
-      },
       "Col": {
         "$ref": "#/$defs/Col"
       },
@@ -765,7 +757,6 @@
       "Kpi",
       "PlanActual",
       "Insight",
-      "Evidence",
       "Col",
       "Row",
       "Box",
@@ -858,9 +849,6 @@
             "items": {
               "$ref": "#/$defs/Node"
             }
-          },
-          "evidence": {
-            "$ref": "#/$defs/Node"
           }
         },
         "required": [
@@ -869,7 +857,7 @@
           "panels"
         ],
         "additionalProperties": false,
-        "description": "The page root. layout places panels: \"1x1\" one panel, \"1col-2row\" two stacked, \"2col-1row\" two side by side, \"2col-2row\" four in a 2x2 grid, \"3col-1row\" three across, \"cards\" a wrapping grid of small cards. kpis is a row of Kpi tiles above the panels. details holds the detail tables below the panels. evidence is one Evidence block at the bottom."
+        "description": "The page root. layout places panels: \"1x1\" one panel, \"1col-2row\" two stacked, \"2col-1row\" two side by side, \"2col-2row\" four in a 2x2 grid, \"3col-1row\" three across, \"cards\" a wrapping grid of small cards. kpis is a row of Kpi tiles above the panels. details holds the detail tables below the panels."
       },
       "Node": {},
       "Panel": {
@@ -1007,48 +995,6 @@
         ],
         "additionalProperties": false,
         "description": "A short highlighted finding or warning drawn from the sources (one or two sentences, markdown bold allowed)."
-      },
-      "Evidence": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "pageId": {
-                  "type": "string"
-                },
-                "title": {
-                  "type": "string"
-                },
-                "quote": {
-                  "type": "string"
-                },
-                "space": {
-                  "type": "string"
-                },
-                "usedFor": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "pageId",
-                "title",
-                "quote"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "additionalProperties": false,
-        "description": "The sources: one item per Confluence page used, with its pageId, exact title, a short verbatim quote of the figures used, and usedFor naming which panel or KPI it backs."
       },
       "Col": {
         "type": "object",
@@ -4302,12 +4248,12 @@
       "For trends over months use Chart(\"line\", data, \"month\", [series...]); for comparisons per item Chart(\"bar\", ...) or PlanActual; for shares Chart(\"donut\", ...). Chart data is an array of objects with the x key and one numeric key per series, series names in Korean.",
       "When the user asks for an infographic, lead with Kpi tiles and PlanActual bars rather than tables.",
       "details holds Table(columns, rows) with the line items behind the charts (for example the WBS rows or the monthly rows), so a reader can check every figure.",
-      "evidence is one Evidence listing every page you used: its numeric pageId, exact title, a short verbatim quote with the figures, and usedFor.",
+      "Do not list sources on the page; the app shows the pages you read next to the dashboard.",
       "Add one or two Insight blocks for the main finding (causes, risks) only when the sources state them.",
       "Keep statements short: define data arrays as their own statements and reference them by name."
     ],
     "examples": [
-      "Example (sample project, illustrative numbers only): plan vs actual effort with monthly headcount, layout \"1col-2row\":\n\nroot = Dashboard(\"샘플 프로젝트 공수 현황\", \"기준일 2026-05-31 · 월간 진척보고\", \"1col-2row\", [p1, p2], [k1, k2, k3], [t1], ev)\nk1 = Kpi(\"누적 실적 공수\", 410, \"MD\", \"계획 400MD 대비 +10MD\", \"warn\", \"투입인력 현황\")\nk2 = Kpi(\"누적 실적 진척률\", \"31.5\", \"%\", \"-3.5%p\", \"warn\", \"계획 35.0%\")\nk3 = Kpi(\"5월 투입 인원\", 7, \"명\", \"계획 6명\", \"info\")\np1 = Panel(\"월별 누적 공수 (계획 vs 실적)\", [Chart(\"line\", md, \"month\", [\"누적 계획\", \"누적 실적\"])], \"단위 MD\")\np2 = Panel(\"월별 투입 인원\", [Chart(\"bar\", hc, \"month\", [\"계획 인원\", \"실적 인원\"])])\nmd = [{month: \"2026-04\", \"누적 계획\": 200, \"누적 실적\": 190}, {month: \"2026-05\", \"누적 계획\": 400, \"누적 실적\": 410}]\nhc = [{month: \"2026-04\", \"계획 인원\": 5, \"실적 인원\": 5}, {month: \"2026-05\", \"계획 인원\": 6, \"실적 인원\": 7}]\nt1 = Table([\"월\", \"계획 인원\", \"실적 인원\", \"계획 MD\", \"실적 MD\"], [[\"2026-04\", 5, 5, 200, 190], [\"2026-05\", 6, 7, 200, 220]])\nev = Evidence([{pageId: \"100999\", title: \"[샘플] 월별 투입인력 현황\", quote: \"2026-05 | 6 | 7 | 200 | 220\", usedFor: \"월별 인원·공수 차트\"}])"
+      "Example (sample project, illustrative numbers only): plan vs actual effort with monthly headcount, layout \"1col-2row\":\n\nroot = Dashboard(\"샘플 프로젝트 공수 현황\", \"기준일 2026-05-31 · 월간 진척보고\", \"1col-2row\", [p1, p2], [k1, k2, k3], [t1])\nk1 = Kpi(\"누적 실적 공수\", 410, \"MD\", \"계획 400MD 대비 +10MD\", \"warn\", \"투입인력 현황\")\nk2 = Kpi(\"누적 실적 진척률\", \"31.5\", \"%\", \"-3.5%p\", \"warn\", \"계획 35.0%\")\nk3 = Kpi(\"5월 투입 인원\", 7, \"명\", \"계획 6명\", \"info\")\np1 = Panel(\"월별 누적 공수 (계획 vs 실적)\", [Chart(\"line\", md, \"month\", [\"누적 계획\", \"누적 실적\"])], \"단위 MD\")\np2 = Panel(\"월별 투입 인원\", [Chart(\"bar\", hc, \"month\", [\"계획 인원\", \"실적 인원\"])])\nmd = [{month: \"2026-04\", \"누적 계획\": 200, \"누적 실적\": 190}, {month: \"2026-05\", \"누적 계획\": 400, \"누적 실적\": 410}]\nhc = [{month: \"2026-04\", \"계획 인원\": 5, \"실적 인원\": 5}, {month: \"2026-05\", \"계획 인원\": 6, \"실적 인원\": 7}]\nt1 = Table([\"월\", \"계획 인원\", \"실적 인원\", \"계획 MD\", \"실적 MD\"], [[\"2026-04\", 5, 5, 200, 190], [\"2026-05\", 6, 7, 200, 220]])"
     ]
   }
 }
