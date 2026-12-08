@@ -12,6 +12,10 @@
  *   GET /wiki/download/attachments/{id}/{파일명}         첨부 다운로드 (자리표시 텍스트)
  *   GET /wiki/spaces/{key}/pages/{id}            사람이 보는 HTML 화면 (근거 링크용)
  *
+ * 웹 검색 테스트용 (키 없이 로컬에서 확인):
+ *   GET /naver/search/v1/webkr?query=...&display=10   NAVER API HUB 웹문서 검색 모양 (키 헤더만 있으면 통과)
+ *   GET /web/{slug}                                   검색 결과가 가리키는 가상 웹 페이지
+ *
  * CQL 은 자주 쓰는 일부만 해석한다: text ~, title ~, title =, space =, space in (...),
  * label =, label in (...), type =, AND / OR, ORDER BY 는 무시.
  *
@@ -191,6 +195,49 @@ ${p.body}
 </main></body></html>`;
 }
 
+// ── 가상 웹 (네이버 검색 mock) ───────────────────────────────────────────────
+
+const WEB_PAGES = [
+  {
+    slug: 'mes-market-2026',
+    title: '2026 국내 MES 시장 동향 보고서 요약',
+    site: '가상산업리서치',
+    keywords: ['mes', '시장', '스마트팩토리', '제조', '동향'],
+    body: '<h1>2026 국내 MES 시장 동향</h1><p>국내 MES 시장 규모는 2026년 약 1조 2천억 원으로 전년 대비 8.5% 성장했다.</p><table><tr><th>연도</th><th>시장 규모(억 원)</th></tr><tr><td>2024</td><td>10,300</td></tr><tr><td>2025</td><td>11,060</td></tr><tr><td>2026</td><td>12,000</td></tr></table><p>설비연동(PLC/OPC-UA) 구축 지연이 프로젝트 일정 리스크의 1순위로 꼽혔다.</p>',
+  },
+  {
+    slug: 'smart-factory-support',
+    title: '스마트공장 구축 지원사업 2027년 공고 (가상)',
+    site: '가상중소기업지원센터',
+    keywords: ['스마트팩토리', '스마트공장', '지원', '공고', 'mes'],
+    body: '<h1>스마트공장 구축 지원사업 2027</h1><p>지원 한도: 기업당 최대 2억 원, 정부 지원 비율 50%.</p><p>신청 기간: 2027-01-15 ~ 2027-02-28.</p>',
+  },
+  {
+    slug: 'opcua-delay-case',
+    title: 'OPC-UA 설비연동 프로젝트 지연 사례와 대응',
+    site: '가상기술블로그',
+    keywords: ['opc-ua', 'plc', '설비연동', '지연', 'mes'],
+    body: '<h1>OPC-UA 설비연동 지연 사례</h1><p>노후 설비의 PLC 펌웨어가 OPC-UA를 지원하지 않아 게이트웨이 추가 도입으로 평균 6주가 지연되었다.</p>',
+  },
+];
+
+function naverSearch(query, display) {
+  const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = WEB_PAGES.filter(p => words.some(w => p.keywords.some(k => k.includes(w) || w.includes(k)) || p.title.toLowerCase().includes(w)));
+  const bold = text => words.reduce((t, w) => t.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<b>${m}</b>`), text);
+  return {
+    lastBuildDate: new Date().toUTCString(),
+    total: hits.length,
+    start: 1,
+    display: Math.min(hits.length, display),
+    items: hits.slice(0, display).map(p => ({
+      title: bold(p.title),
+      link: `${BASE_URL}/web/${p.slug}`,
+      description: bold(htmlToText(p.body).replace(/\n/g, ' ').slice(0, 120)),
+    })),
+  };
+}
+
 // ── 라우팅 ──────────────────────────────────────────────────────────────────
 
 function handle(req, res) {
@@ -269,6 +316,21 @@ function handle(req, res) {
     const a = p && p.attachments.find(x => x.title === name);
     if (!a) return send(res, 404, 'Not found', 'text/plain; charset=utf-8');
     return send(res, 200, `가상 첨부파일입니다 (실제 내용 없음).\n파일: ${a.title}\n페이지: ${p.title} (${p.id})\n크기: ${a.fileSize} bytes\n`, 'text/plain; charset=utf-8');
+  }
+
+  if (path === '/naver/search/v1/webkr') {
+    if (!req.headers['x-ncp-apigw-api-key-id'] || !req.headers['x-ncp-apigw-api-key']) {
+      return send(res, 401, { error: { errorCode: '200', message: 'Authentication Failed' } });
+    }
+    if (!url.searchParams.get('query')) return send(res, 400, { errorMessage: 'Incorrect query request', errorCode: 'SE01' });
+    return send(res, 200, naverSearch(url.searchParams.get('query'), Math.min(Number(url.searchParams.get('display')) || 10, 100)));
+  }
+
+  m = path.match(/^\/web\/([\w-]+)$/);
+  if (m) {
+    const p = WEB_PAGES.find(x => x.slug === m[1]);
+    if (!p) return send(res, 404, 'Not found', 'text/plain; charset=utf-8');
+    return send(res, 200, `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${p.title} - ${p.site}</title><script>var tracking = 1;</script></head><body><nav>메뉴</nav><main>${p.body}<p>(가상 웹 페이지 · ${p.site})</p></main><footer>푸터</footer></body></html>`, 'text/html; charset=utf-8');
   }
 
   m = path.match(/^\/wiki\/spaces\/([A-Z]+)\/pages\/(\d+)/);

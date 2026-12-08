@@ -12,18 +12,20 @@ export interface AttachmentRef {
 }
 
 /**
- * One source behind the result. Only Confluence pages today; SQL results or API responses
+ * One source behind the result: a Confluence page or a web page. SQL results or API responses
  * will be added as new `kind`s with their own fields.
  */
-export type Reference = {
-  kind: "confluence";
-  id: string;
-  title: string;
-  url: string;
-  space: string;
-  updated: string;
-  attachments: AttachmentRef[];
-};
+export type Reference =
+  | {
+      kind: "confluence";
+      id: string;
+      title: string;
+      url: string;
+      space: string;
+      updated: string;
+      attachments: AttachmentRef[];
+    }
+  | { kind: "web"; id: string; title: string; url: string; site: string };
 
 export type Dock = "right" | "bottom" | "left";
 
@@ -57,7 +59,7 @@ interface Props {
 /** Docked side panel listing the sources: dock left/bottom/right, drag the edge to resize, collapse. */
 export function ReferencePanel({ refs, running, dock, onDock, size, onSize, collapsed, onCollapsed }: Props) {
   const [shown, setShown] = useState(PAGE_SIZE);
-  const attachmentCount = refs.reduce((n, r) => n + r.attachments.length, 0);
+  const attachmentCount = refs.reduce((n, r) => n + (r.kind === "confluence" ? r.attachments.length : 0), 0);
 
   const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -124,31 +126,41 @@ export function ReferencePanel({ refs, running, dock, onDock, size, onSize, coll
           <p className="muted">{running ? "AI가 읽은 문서가 여기에 쌓입니다." : "참고한 문서가 없습니다."}</p>
         ) : null}
         <ol className="refs-list">
-          {refs.slice(0, shown).map((ref) => (
-            <li key={`${ref.kind}-${ref.id}`}>
-              <span className="ref-kind">Confluence · {ref.space}</span>
-              <a href={ref.url} target="_blank" rel="noreferrer" className="ref-title">
-                {ref.title}
-              </a>
-              <span className="ref-meta">
-                #{ref.id}
-                {ref.updated ? ` · 수정 ${ref.updated}` : ""}
-              </span>
-              {ref.attachments.length > 0 ? (
-                <ul className="ref-files">
-                  {ref.attachments.map((a) => (
-                    <li key={a.id}>
-                      <span className="file-ext">{extension(a.title)}</span>
-                      <a href={a.url} target="_blank" rel="noreferrer">
-                        {a.title}
-                      </a>
-                      <small>{formatSize(a.fileSize)}</small>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </li>
-          ))}
+          {refs.slice(0, shown).map((ref) =>
+            ref.kind === "web" ? (
+              <li key={`web-${ref.id}`} className="ref-web">
+                <span className="ref-kind">웹 · {ref.site}</span>
+                <a href={ref.url} target="_blank" rel="noreferrer" className="ref-title">
+                  {ref.title}
+                </a>
+                <span className="ref-meta">{ref.url}</span>
+              </li>
+            ) : (
+              <li key={`${ref.kind}-${ref.id}`}>
+                <span className="ref-kind">Confluence · {ref.space}</span>
+                <a href={ref.url} target="_blank" rel="noreferrer" className="ref-title">
+                  {ref.title}
+                </a>
+                <span className="ref-meta">
+                  #{ref.id}
+                  {ref.updated ? ` · 수정 ${ref.updated}` : ""}
+                </span>
+                {ref.attachments.length > 0 ? (
+                  <ul className="ref-files">
+                    {ref.attachments.map((a) => (
+                      <li key={a.id}>
+                        <span className="file-ext">{extension(a.title)}</span>
+                        <a href={a.url} target="_blank" rel="noreferrer">
+                          {a.title}
+                        </a>
+                        <small>{formatSize(a.fileSize)}</small>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
+            ),
+          )}
         </ol>
         {refs.length > shown ? (
           <button type="button" className="btn ghost sm refs-more" onClick={() => setShown((n) => n + PAGE_SIZE)}>

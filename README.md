@@ -31,7 +31,7 @@ Confluence에 흩어진 프로젝트 문서를 **LLM이 직접 조사**하고, �
 
 - **LLM이 자료조사를 한다**: agy는 `{"action":"search","cql":"..."}`, `{"action":"get_page","id":"..."}`, `{"action":"done"}` 같은 액션을 JSON으로 내고, 서버가 Confluence에 대신 질의해 결과를 돌려줍니다. agy 자신의 파일·셸 도구는 빈 작업 폴더와 기본 권한 모드에 묶여 있어 쓰지 못합니다.
 - **검색형 첫 화면**: 첫 화면은 가운데 검색창 하나뿐이고, 검색하면 검색창이 위쪽 바로 올라가고 결과 화면이 본문 전체 폭에 그려집니다.
-- **검색 대상 필터**: 검색창 아래 탭에서 고릅니다. 기본은 "모두"이고, 지금 선택할 수 있는 출처는 Confluence뿐입니다(추후 SQL, 웹 검색 추가 예정).
+- **검색 대상 필터**: 검색창 아래 탭에서 "모두"(기본), "Confluence", "네이버" 중 고릅니다. 네이버는 NAVER API HUB 웹문서 검색으로 찾고, AI가 고른 결과 페이지의 원문을 서버가 읽습니다(그 검색에 나온 링크만, 내부망 주소 차단, 1MB·10초 제한). Google은 신규 사용자가 쓸 수 있는 검색 API가 없어(Custom Search JSON API는 신규 가입 중단, 2027-01-01 종료) 검색어를 담은 "Google에서 검색 ↗" 링크만 제공합니다. 네이버 키가 없으면 "모두"는 웹을 빼고 조사하고, "네이버"만 고르면 오류를 알립니다.
 - **레이아웃 프리셋**: 자동(AI 판단), 1열 1행, 1열 2행, 2열 1행, 2열 2행, 3열 1행, 카드형 중에서 고릅니다. 선택은 메인에 보이지 않고 오른쪽 위 햄버거 메뉴(설정·예시 요청·조사 과정) 안에 있으며, 기본은 자동입니다. "여러 개 선택"을 켜면 고른 후보 중에서 AI가 하나를 고릅니다. 고른 레이아웃은 결과가 오기 전에 골격으로 먼저 그려집니다.
 - **레퍼런스 패널**: 결과 옆 도킹 패널(오른쪽·왼쪽·아래로 붙이기, 경계를 끌어 크기 조절, 접기)에 AI가 읽은 Confluence 페이지와 그 첨부파일이 링크로 쌓입니다. 기본 15개, "더보기"로 15개씩 늘립니다. 출처 종류(`kind`)로 구분해 두어 추후 SQL 조회 결과나 다른 서비스 API 응답도 같은 패널에 붙일 수 있습니다. 햄버거 메뉴의 "조사 과정"에는 실행한 CQL과 읽은 페이지가 남습니다.
 - **커스텀 OpenUI 컴포넌트** (`web/src/lib/library.tsx`): `Dashboard`, `Panel`, `Kpi`, `PlanActual`(계획 대비 실적 인포그래픽), `Insight`. 여기에 OpenUI Intelligent UI 키트의 `Chart`, `Table`, `Grid`, `Badge` 등도 함께 씁니다.
@@ -71,6 +71,9 @@ npm run dev:all                  # 가상 Confluence(8090) + Next.js(3000) 동�
 |---|---|---|
 | `CONFLUENCE_BASE_URL` | `http://localhost:8090` | Confluence REST 주소. 실제 사이트로 바꾸면 mock 대신 그 사이트를 조회합니다(인증은 `web/src/server/confluence.ts`에 추가). |
 | `NEXT_PUBLIC_CONFLUENCE_URL` | `http://localhost:8090` | 레퍼런스 링크(페이지·첨부 다운로드)가 여는 주소 |
+| `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` | (빈 값) | NAVER API HUB 인증 정보. 비우면 웹 검색을 쓰지 않습니다. |
+| `NAVER_SEARCH_URL` | NAVER API HUB 웹문서 검색 | mock으로 시험할 때 `http://localhost:8090/naver/search/v1/webkr` (키는 아무 값) |
+| `WEB_ALLOW_PRIVATE` | (빈 값) | `1`이면 원문 읽기가 localhost 등 내부망 주소도 엽니다. mock 시험 전용. |
 | `AGY_BIN` / `AGY_MODEL` / `AGY_EFFORT` | CLI 기본값 | agy 실행 파일, 모델(`agy models`), effort |
 | `AGY_PREWARM` | `1` | 다음 요청용 agy 프로세스를 미리 띄워 둡니다. `0`이면 끕니다. |
 | `RESEARCH_MAX_ROUNDS` | `5` | 자료조사 최대 턴 수 |
@@ -86,6 +89,8 @@ GET /wiki/rest/api/content/{id}?expand=body.storage,version,space,metadata.label
 GET /wiki/rest/api/content/{id}/child/attachment      첨부 목록 (메타데이터)
 GET /wiki/download/attachments/{id}/{파일명}           첨부 다운로드 (자리표시 텍스트)
 GET /wiki/spaces/{key}/pages/{id}      # 사람이 보는 HTML 화면
+GET /naver/search/v1/webkr?query=...   # 네이버 웹문서 검색 mock (키 헤더만 있으면 통과)
+GET /web/{slug}                        # 그 검색 결과가 가리키는 가상 웹 페이지
 ```
 
 CQL은 `text ~`, `title ~`, `space =`, `space in (...)`, `label =`, `type =`, `AND`/`OR`를 지원합니다. 공간은 `TEST`(테스트주식회사 MES 고도화), `SMPL`(샘플물류 WMS, 검색 잡음용), `PMO`(산정 기준) 세 개입니다.

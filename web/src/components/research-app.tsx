@@ -17,6 +17,8 @@ type ResearchEvent =
   | { type: "thought"; round: number; text: string }
   | { type: "search"; round: number; cql: string; total: number; hits: { id: string; title: string; space: string; url: string }[] }
   | { type: "page"; round: number; id: string; title: string; space: string; url: string; updated: string; attachments: AttachmentRef[] }
+  | { type: "web_search"; round: number; engine: string; query: string; total: number; hits: { title: string; url: string }[] }
+  | { type: "web_page"; round: number; url: string; title: string; site: string }
   | { type: "ui"; delta: string }
   | { type: "ui-reset" }
   | { type: "done"; seconds: number; rounds: number; pages: number }
@@ -183,10 +185,12 @@ export default function ResearchApp() {
 
   const refs = useMemo<Reference[]>(
     () =>
-      events.flatMap((ev) =>
+      events.flatMap((ev): Reference[] =>
         ev.type === "page"
           ? [{ kind: "confluence", id: ev.id, title: ev.title, url: ev.url, space: ev.space, updated: ev.updated, attachments: ev.attachments ?? [] }]
-          : [],
+          : ev.type === "web_page"
+            ? [{ kind: "web", id: ev.url, title: ev.title, url: ev.url, site: ev.site }]
+            : [],
       ),
     [events],
   );
@@ -257,6 +261,17 @@ export default function ResearchApp() {
                 {SOURCE_LABELS[id]}
               </button>
             ))}
+            {/* Google has no usable search API for new users; this only opens Google in a new tab. */}
+            <a
+              className="filter-link"
+              href={`https://www.google.com/search?q=${encodeURIComponent(prompt.trim())}`}
+              target="_blank"
+              rel="noreferrer"
+              aria-disabled={!prompt.trim()}
+              onClick={(e) => !prompt.trim() && e.preventDefault()}
+            >
+              Google에서 검색 ↗
+            </a>
           </div>
         </div>
       </form>
@@ -359,6 +374,22 @@ export default function ResearchApp() {
                   <li key={i} className="t-search">
                     <code>{ev.cql}</code>
                     <span>{ev.total}건</span>
+                  </li>
+                );
+              if (ev.type === "web_search")
+                return (
+                  <li key={i} className="t-search">
+                    <code>🌐 {ev.query}</code>
+                    <span>{ev.total.toLocaleString()}건</span>
+                  </li>
+                );
+              if (ev.type === "web_page")
+                return (
+                  <li key={i} className="t-page">
+                    🌐{" "}
+                    <a href={ev.url} target="_blank" rel="noreferrer">
+                      {ev.title}
+                    </a>
                   </li>
                 );
               if (ev.type === "page")

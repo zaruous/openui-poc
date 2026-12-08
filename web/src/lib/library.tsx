@@ -1,5 +1,5 @@
 /**
- * Component library for the Confluence research dashboard.
+ * Component library for the research dashboard.
  *
  * It is the OpenUI Intelligent UI kit (Grid, Card, Chart, Table, Badge, Markdown, ...) plus
  * four domain components the model uses to lay out a report:
@@ -247,7 +247,7 @@ export const library = createLibrary({
 
 export const promptOptions = {
   preamble:
-    "You build a one-page project status dashboard in Korean from Confluence research that is already in this conversation. Every number on the page must come from the pages you read.",
+    "You build a one-page project status dashboard in Korean from research (Confluence pages, web pages) that is already in this conversation. Every number on the page must come from the pages you read.",
   additionalRules: [
     "Write only openui-lang statements. No prose before or after, no code fences.",
     "root = Dashboard(...). Use the layout the user asked for; when it is \"auto\", pick the one that fits the number of views the request needs.",
